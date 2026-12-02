@@ -616,6 +616,60 @@ const testCases = [
     expectedOblast: 'Вінницька',
     expectedMinResults: 15,
     desc: 'Тезка з вулицею-областю: "Калинівка Вінницька" -> повний список відділень (не згортається до вул. Вінницька)'
+  },
+  // БАГ ЗІ СКРІНШОТА КОРИСТУВАЧА: Складені назви населених пунктів зі словами "Село"/"Місто"/"Селище" ("нове село івана фрнака 9")
+  {
+    q: 'нове село івана фрнака 9',
+    expectedCity: 'Нове Село',
+    expectedNum: '1',
+    expectedOblast: 'Тернопільська',
+    expectedStreet: 'Івана Франка',
+    desc: 'Баг зі скріншота: "нове село івана фрнака 9" -> с. Нове Село (Тернопільська обл.) #1 (вул. Івана Франка, 9)'
+  },
+  {
+    q: 'нове село івана франка 9',
+    expectedCity: 'Нове Село',
+    expectedNum: '1',
+    expectedOblast: 'Тернопільська',
+    expectedStreet: 'Івана Франка',
+    desc: 'Точна вулиця + будинок: "нове село івана франка 9" -> с. Нове Село (Тернопільська обл.) #1 (вул. Івана Франка, 9)'
+  },
+  {
+    q: 'нове село шевченка 60',
+    expectedCity: 'Нове Село',
+    expectedNum: '1',
+    expectedOblast: 'Львівська',
+    expectedStreet: 'Шевченка',
+    desc: 'Тезка с. Нове Село у Львівській обл. за вулицею: "нове село шевченка 60" -> Львівська обл. #1 (вул. Шевченка, 60)'
+  },
+  {
+    q: 'нове село дрогобицька 353',
+    expectedCity: 'Нове Село',
+    expectedNum: '1',
+    expectedOblast: 'Львівська',
+    expectedStreet: 'Дрогобицька',
+    desc: 'Тезка с. Нове Село (Городоцький р-н) за адресою: "нове село дрогобицька 353" -> вул. Дрогобицька, 353'
+  },
+  {
+    q: 'Нове Село',
+    checkAutocomplete: true,
+    expectedCity: 'Нове Село',
+    desc: 'Автокомпліт для "Нове Село" -> показує с. Нове Село, а не с. Нове'
+  },
+  {
+    q: 'старе село',
+    expectedCity: 'Старе Село',
+    desc: 'Складена назва зі словом Село: "старе село" -> Старе Село'
+  },
+  {
+    q: 'романове село',
+    expectedCity: 'Романове Село',
+    desc: 'Складена назва зі словом Село: "романове село" -> Романове Село'
+  },
+  {
+    q: 'руде село',
+    expectedCity: 'Руде Село',
+    desc: 'Складена назва зі словом Село: "руде село" -> Руде Село'
   }
 ];
 
@@ -670,6 +724,23 @@ for (let i = 0; i < testCases.length; i++) {
 console.log('===============================================================');
 console.log(`📊 РЕЗУЛЬТАТ: ${passed} / ${testCases.length} ТЕСТІВ ПРОЙДЕНО УСПІШНО!`);
 console.log('===============================================================');
+
+// Додаткові інваріанти для складених назв зі словами Село/Місто/Селище (parseQuery + захист від хибного didYouMean)
+const parsedNoveSelo = window.SmartSearchEngine.parseQuery('нове село івана фрнака 9');
+if (!parsedNoveSelo.matchedSettlement || parsedNoveSelo.matchedSettlement.name !== 'Нове Село') {
+  console.error('✗ Провал інваріанта parseQuery("нове село івана фрнака 9"):', parsedNoveSelo.matchedSettlement);
+  process.exit(1);
+}
+if (parsedNoveSelo.didYouMeanText) {
+  console.error('✗ Провал інваріанта: хибний didYouMeanText для "нове село івана фрнака 9":', parsedNoveSelo.didYouMeanText);
+  process.exit(1);
+}
+const parsedPrefixSelo = window.SmartSearchEngine.parseQuery('село нове');
+if (!parsedPrefixSelo.matchedSettlement || parsedPrefixSelo.matchedSettlement.name !== 'Нове') {
+  console.error('✗ Провал інваріанта parseQuery("село нове"):', parsedPrefixSelo.matchedSettlement);
+  process.exit(1);
+}
+console.log('✓ Інваріанти parseQuery для "нове село івана фрнака 9" та "село нове" пройдено!');
 
 if (passed !== testCases.length) {
   process.exit(1);

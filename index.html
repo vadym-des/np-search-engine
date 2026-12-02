@@ -20,7 +20,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2.0.5">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2.0.6">
   
   <!-- Theme initialization (Default: Light; inherits from query param & persists in localStorage) -->
   <script>
@@ -38,6 +38,9 @@
         }
         theme = theme || 'light';
         document.documentElement.setAttribute('data-theme', theme);
+        if (localStorage.getItem('app_winter_mode') === '1') {
+          document.documentElement.setAttribute('data-winter', 'on');
+        }
         if (params.get('embed') === '1') {
           document.documentElement.classList.add('is-embedded');
         }
@@ -48,7 +51,7 @@
   </script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="styles.css?v=2.0.5">
+  <link rel="stylesheet" href="styles.css?v=2.0.6">
 </head>
 <body data-service="novaposhta">
 
@@ -276,7 +279,7 @@
       <!-- Лівий нижній кут: Історія версій сайту -->
       <div class="corner-left">
         <button id="btnVersionHistory" class="corner-pill-btn" aria-haspopup="dialog">
-          <span class="version-tag">v2.0.5</span>
+          <span class="version-tag">v2.0.6</span>
         </button>
       </div>
 
@@ -441,6 +444,23 @@
             </div>
           </div>
         </div>
+
+        <!-- 5. ОФОРМЛЕННЯ ІНТЕРФЕЙСУ (ЗИМОВИЙ РЕЖИМ) -->
+        <div class="winter-setting-section">
+          <label class="winter-setting-row" for="optWinterMode">
+            <div class="winter-setting-info">
+              <span class="winter-setting-icon" aria-hidden="true">❄️</span>
+              <div class="winter-setting-text">
+                <span class="winter-setting-title">Зимове оформлення інтерфейсу</span>
+                <span class="winter-setting-sub">Статичні снігові шапки та легкий морозний відтінок (без анімацій)</span>
+              </div>
+            </div>
+            <span class="winter-switch">
+              <input type="checkbox" id="optWinterMode" class="winter-switch-input">
+              <span class="winter-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+        </div>
       </div>
 
       <div class="modal-footer preset-modal-footer">
@@ -451,22 +471,22 @@
   </dialog>
 
   <!-- Дані відділень (Leaflet підвантажується ліниво лише при відкритті карти) -->
-  <script defer src="data/branches.fast.js?v=2.0.5"></script>
+  <script defer src="data/branches.fast.js?v=2.0.6"></script>
 
   <!-- База 26 500+ відділень та індексів Укрпошти -->
-  <script defer src="data/ukrposhta_branches.js?v=2.0.5"></script>
+  <script defer src="data/ukrposhta_branches.js?v=2.0.6"></script>
 
   <!-- Повний реєстр населених пунктів України (26 500+ сіл, смт, селищ, міст) -->
-  <script defer src="data/all_settlements.js?v=2.0.5"></script>
+  <script defer src="data/all_settlements.js?v=2.0.6"></script>
 
   <!-- Реєстр офіційних назв населених пунктів LP-CRM & Нової Пошти -->
-  <script defer src="data/crm_settlements.js?v=2.0.5"></script>
+  <script defer src="data/crm_settlements.js?v=2.0.6"></script>
 
   <!-- Розумний двигун пошуку та виправлення одруків -->
-  <script defer src="data/fuzzySearch.js?v=2.0.5"></script>
+  <script defer src="data/fuzzySearch.js?v=2.0.6"></script>
 
   <!-- Головна логіка застосунку -->
-  <script defer src="app.js?v=2.0.5"></script>
+  <script defer src="app.js?v=2.0.6"></script>
 
   <!-- Інтерактивний контролер для демо-прев'ю (about.html embed) -->
   <script>

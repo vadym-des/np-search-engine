@@ -22,6 +22,24 @@
   const RE_STREET_DOT = /(?<!\p{L})(?:вулиця|проспект|провулок|бульвар|площа|вул|просп|пров|бульв|наб|шосе|тупик)\.(?=\p{L})/giu;
   const RE_STREET_WORD = /(?<!\p{L})(?:вулиця|проспект|провулок|бульвар|площа|вул|просп|пров|бульв)(?=[А-Яа-яІіЇїЄєA-Za-z]{3,})/giu;
   const RE_SETTLE_PREFIX = /(?<!\p{L})(?:м|місто|с|село|смт|сел)\.(?=\p{L})/giu;
+  const RE_COMPOUND_TYPE_SETTLEMENTS = /(?<!\p{L})((?:нове|старе|романове|руде)\s+село|(?:нове|старе)\s+місто|(?:нове|нижнє|іванове)\s+селище)(?!\p{L})/giu;
+  const RE_COMPOUND_TYPE_SETTLEMENT_PAIR = /^(?:(?:нове|старе|романове|руде)\s+село|(?:нове|старе)\s+місто|(?:нове|нижнє|іванове)\s+селище)$/iu;
+
+  function protectCompoundTypeSettlements(str) {
+    const saved = [];
+    const masked = String(str || '').replace(RE_COMPOUND_TYPE_SETTLEMENTS, (m) => {
+      const idx = saved.length;
+      saved.push(m);
+      return `\uE000${idx}\uE001`;
+    });
+    return {
+      masked,
+      restore(s) {
+        if (saved.length === 0) return s;
+        return String(s || '').replace(/\uE000(\d+)\uE001/g, (_, i) => saved[Number(i)] || '');
+      }
+    };
+  }
 
   // Прекомпільована таблиця автозамін типових помилок міст
   const CITY_TYPO_REPLACEMENTS = [
@@ -2950,8 +2968,12 @@
     text = text.replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
 
     // 0.3. Окремо стоячі топонімічні префікси ("місто Київ", "село Підгайці", "смт Олександрівка", "м Київ", "с Підгайці")
-    text = text.replace(/(?<!\p{L})(?:селище міського типу|смт|селище|місто|село)\s+(?=[А-Яа-яІіЇїЄєA-Za-z])/giu, ' ');
-    text = text.replace(/(?<!\p{L})(?:м|с)\s+(?=[А-Яа-яІіЇїЄєA-Za-z])/giu, ' ');
+    const ctspNorm = protectCompoundTypeSettlements(text);
+    text = ctspNorm.restore(
+      ctspNorm.masked
+        .replace(/(?<!\p{L})(?:селище міського типу|смт|селище|місто|село)\s+(?=[А-Яа-яІіЇїЄєA-Za-z])/giu, ' ')
+        .replace(/(?<!\p{L})(?:м|с)\s+(?=[А-Яа-яІіЇїЄєA-Za-z])/giu, ' ')
+    );
 
     // 1. Очищення пунктуації та мусорних символів (дефіси, тире, підкреслення, повтори знаків)
     // Наприклад: "нова пошта --- коломи я 6" -> "нова пошта коломи я 6"
@@ -2977,19 +2999,20 @@
     if (!cleanLower) return { tokens: [], cleanText: '', hasPostomatKeyword, hasBranchKeyword, hasCargoKeyword, detectedCity: null };
 
     let rawTokens = cleanLower.split(/\s+/).filter(Boolean);
-    let filteredTokens = rawTokens.filter(t => !STOP_WORDS.has(t) && !/^[-_–—]+$/.test(t));
+    let filteredTokens = rawTokens.filter((t, idx) => !STOP_WORDS.has(t) && !/^[-_–—]+$/.test(t) || (idx > 0 && RE_COMPOUND_TYPE_SETTLEMENT_PAIR.test(rawTokens[idx - 1] + ' ' + t)));
     if (filteredTokens.length === 0) filteredTokens = rawTokens;
 
     const detectedO = detectOblast(text);
     const contextOblast = detectedO ? detectedO.name : null;
     const contextRaion = detectRaion(text);
 
+    const maskedRawForContextType = protectCompoundTypeSettlements(rawQuery).masked;
     let contextType = null;
-    if (/(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(rawQuery)) {
+    if (/(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(maskedRawForContextType)) {
       contextType = 'смт';
-    } else if (/(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(rawQuery)) {
+    } else if (/(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(maskedRawForContextType)) {
       contextType = 'село';
-    } else if (/(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(rawQuery)) {
+    } else if (/(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(maskedRawForContextType)) {
       contextType = 'місто';
     }
 
@@ -3075,7 +3098,7 @@
           if (!detectedCity) {
             detectedCity = foundCombined;
             rawCityToken = cur + ' ' + next;
-            hasCityTypo = true;
+            hasCityTypo = canonText(cur + ' ' + next) !== canonText(foundCombined.name);
             mergedTokens.push(foundCombined.name.toLowerCase());
           } else {
             // Region disambiguation: check if foundCombined is in detectedCity's oblast (e.g. Житомир -> Нові Білокоровичі)
@@ -3084,7 +3107,7 @@
             if (combObl.includes(oblStem)) {
               detectedCity = foundCombined;
               rawCityToken = cur + ' ' + next;
-              hasCityTypo = true;
+              hasCityTypo = canonText(cur + ' ' + next) !== canonText(foundCombined.name);
               mergedTokens.push(foundCombined.name.toLowerCase());
             } else {
               mergedTokens.push(cur);
@@ -3438,13 +3461,16 @@
     }
 
     // Крок 6. Очищення запиту від області, району, службових слів
-    let stripped = corrected
-      .replace(/(?<!\p{L})(київська|львівська|івано-франківська|тернопільська|дніпропетровська|одеська|харківська|вінницька|полтавська|житомирська|запорізька|миколаївська|черкаська|чернігівська|рівненська|волинська|закарпатська|чернівецька|хмельницька|сумська|кіровоградська|донецька|луганська|херсонська)(?!\p{L})\s*(?:область|обл)?/giu, ' ')
-      .replace(/(?<!\p{L})([А-Яа-яІіЇїЄє]+(?:ський|цький|зький|ського|цького|зького))(?!\p{L})\s*(?:район|району|р-н)?/giu, ' ')
-      .replace(/(?<!\p{L})(?:нова\s+пошта|нової\s+пошти|укрпошта|укрпошти|укрпошт|укр|уп|нп)(?!\p{L})/giu, ' ')
-      .replace(/(?<!\p{L})(?:область|області|обл|район|району|р-н|р-он|смт|селище|село|с|місто|м|відділення|віділення|відділ|поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|пошта|вулиця|вул|просп|проспект|бульв|бульвар)(?!\p{L})/giu, ' ')
-      .replace(/[№#]/g, ' ')
-      .replace(/\b\d+\b/g, ' ');
+    const ctspParse = protectCompoundTypeSettlements(corrected);
+    let stripped = ctspParse.restore(
+      ctspParse.masked
+        .replace(/(?<!\p{L})(київська|львівська|івано-франківська|тернопільська|дніпропетровська|одеська|харківська|вінницька|полтавська|житомирська|запорізька|миколаївська|черкаська|чернігівська|рівненська|волинська|закарпатська|чернівецька|хмельницька|сумська|кіровоградська|донецька|луганська|херсонська)(?!\p{L})\s*(?:область|обл)?/giu, ' ')
+        .replace(/(?<!\p{L})([А-Яа-яІіЇїЄє]+(?:ський|цький|зький|ського|цького|зького))(?!\p{L})\s*(?:район|району|р-н)?/giu, ' ')
+        .replace(/(?<!\p{L})(?:нова\s+пошта|нової\s+пошти|укрпошта|укрпошти|укрпошт|укр|уп|нп)(?!\p{L})/giu, ' ')
+        .replace(/(?<!\p{L})(?:область|області|обл|район|району|р-н|р-он|смт|селище|село|с|місто|м|відділення|віділення|відділ|поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|пошта|вулиця|вул|просп|проспект|бульв|бульвар)(?!\p{L})/giu, ' ')
+        .replace(/[№#]/g, ' ')
+        .replace(/\b\d+\b/g, ' ')
+    );
 
     if (detectedStreet) {
       const cleanSt = detectedStreet.replace(/^(вул|просп|пл|бульвар)\.?\s+/i, '');
@@ -3859,18 +3885,22 @@
                    .replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
 
     // Визначаємо, чи користувач явно вказав префікс населеного пункту (смт / село / місто)
+    const ctspAc = protectCompoundTypeSettlements(qClean);
     let preferredType = null;
-    if (/(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(qClean)) {
+    if (/(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(ctspAc.masked)) {
       preferredType = 'смт';
-    } else if (/(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(qClean)) {
+    } else if (/(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(ctspAc.masked)) {
       preferredType = 'село';
-    } else if (/(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(qClean)) {
+    } else if (/(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(ctspAc.masked)) {
       preferredType = 'місто';
     }
 
-    qClean = qClean.replace(/(?<!\p{L})([а-яіїєґ']+)-\1-/giu, '$1-')
-                   .replace(/(?<!\p{L})(?:селище міського типу|смт|селище|місто|село)(?!\p{L})/giu, ' ')
-                   .replace(/(?<!\p{L})(?:м|с)(?!\p{L})/giu, ' ');
+    qClean = ctspAc.restore(
+      ctspAc.masked
+        .replace(/(?<!\p{L})([а-яіїєґ']+)-\1-/giu, '$1-')
+        .replace(/(?<!\p{L})(?:селище міського типу|смт|селище|місто|село)(?!\p{L})/giu, ' ')
+        .replace(/(?<!\p{L})(?:м|с)(?!\p{L})/giu, ' ')
+    );
 
     const qLower = qClean.toLowerCase();
     const normalizedQuery = qLower.replace(/[^a-zа-яіїєґ0-9\s]/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -5840,12 +5870,13 @@
     text = text.replace(/(?<!\p{L})(?:територіальна\s+громада|селищна\s+громада|сільська\s+громада|міська\s+громада|громада|громади|громадою|громаді|отг|тг)(?!\p{L})/giu, ' ');
 
     // 4. Очищення службових слів
+    const maskedQueryForType = protectCompoundTypeSettlements(query).masked;
     let settlementType = null;
-    if (/(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(query)) {
+    if (/(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(maskedQueryForType)) {
       settlementType = 'смт';
-    } else if (/(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(query)) {
+    } else if (/(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(maskedQueryForType)) {
       settlementType = 'село';
-    } else if (/(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(query)) {
+    } else if (/(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(maskedQueryForType)) {
       settlementType = 'місто';
     }
 
@@ -5865,9 +5896,13 @@
       explicitSettlementWord = explicitSettleMatch[1].trim();
     }
 
-    text = text.replace(/(?<!\p{L})(?:район|району|р-н|р-он|область|області|обл|смт|селище|сел|село|с|місто|м|відділення|віділення|відділ|вантажне(?:\s+ий)?|вантажний|вантаж|карго|cargo|поштомат|поштомата|поштомати|почтомат|поштове(?:\s+ий)?|пошт|пм|нова\s+пошта|укрпошта|укрпошти|укр|уп|нп|вулиця|вул|просп|проспект|бульв|бульвар|пл|площа|шосе|провулок|пров|номер|№|#)(?!\p{L})/giu, ' ')
-      .replace(/(?<!\p{L})(?:селище міського типу|смт|селище|місто|село)(?!\p{L})/giu, ' ')
-      .replace(/(?<!\p{L})(?:м|с)(?!\p{L})/giu, ' ')
+    const ctspFac = protectCompoundTypeSettlements(text);
+    text = ctspFac.restore(
+      ctspFac.masked
+        .replace(/(?<!\p{L})(?:район|району|р-н|р-он|область|області|обл|смт|селище|сел|село|с|місто|м|відділення|віділення|відділ|вантажне(?:\s+ий)?|вантажний|вантаж|карго|cargo|поштомат|поштомата|поштомати|почтомат|поштове(?:\s+ий)?|пошт|пм|нова\s+пошта|укрпошта|укрпошти|укр|уп|нп|вулиця|вул|просп|проспект|бульв|бульвар|пл|площа|шосе|провулок|пров|номер|№|#)(?!\p{L})/giu, ' ')
+        .replace(/(?<!\p{L})(?:селище міського типу|смт|селище|місто|село)(?!\p{L})/giu, ' ')
+        .replace(/(?<!\p{L})(?:м|с)(?!\p{L})/giu, ' ')
+    )
       .replace(/[,.;/\\-]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -7018,9 +7053,10 @@
     const hasPostomatKeyword = norm.hasPostomatKeyword || parsed.isPostomat;
     const hasBranchKeyword = norm.hasBranchKeyword;
     const hasCargoKeyword = norm.hasCargoKeyword || isCargoKeyword(rawQuery);
-    const queryHasSmt = /(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(rawQuery);
-    const queryHasMisto = /(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(rawQuery);
-    const queryHasSelo = /(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(rawQuery);
+    const rawQueryMasked = protectCompoundTypeSettlements(rawQuery).masked;
+    const queryHasSmt = /(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(rawQueryMasked);
+    const queryHasMisto = /(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(rawQueryMasked);
+    const queryHasSelo = /(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(rawQueryMasked);
     let detectedCityName = null;
     const normCityIsExactSettlement = norm.detectedCity && norm.rawCityToken &&
       canonCity(norm.detectedCity.name) === canonCity(norm.rawCityToken);
@@ -7995,7 +8031,8 @@
     getAllSettlementsCount: () => _allSettlementsByName.size,
     getUkrposhtaBranchByIndex,
     getUkrposhtaBranchesForSettlement,
-    ensureUkrposhtaIndex
+    ensureUkrposhtaIndex,
+    protectCompoundTypeSettlements
   };
 
 })();

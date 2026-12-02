@@ -441,6 +441,7 @@
     optNoBranchWord: document.getElementById('optNoBranchWord'),
     optShortRegion: document.getElementById('optShortRegion'),
     optNoStreetPrefix: document.getElementById('optNoStreetPrefix'),
+    optWinterMode: document.getElementById('optWinterMode'),
 
     // Фідбек
     btnFeedback: (typeof document !== 'undefined' && typeof document.querySelector === 'function') ? document.querySelector('.btn-feedback') : null
@@ -518,11 +519,58 @@
     applyTheme(nextTheme, true);
   }
 
+  const WINTER_MODE_STORAGE_KEY = 'app_winter_mode';
+
+  function getStoredWinterMode() {
+    try {
+      const stored = localStorage.getItem(WINTER_MODE_STORAGE_KEY);
+      if (stored !== null) {
+        return stored === '1';
+      }
+    } catch (e) {}
+    return typeof document !== 'undefined' &&
+      document.documentElement &&
+      typeof document.documentElement.getAttribute === 'function' &&
+      document.documentElement.getAttribute('data-winter') === 'on';
+  }
+
+  function applyWinterMode(enabled, saveToStorage = true) {
+    const isOn = !!enabled;
+    state.winterMode = isOn;
+
+    if (typeof document !== 'undefined' && document.documentElement) {
+      if (isOn && typeof document.documentElement.setAttribute === 'function') {
+        document.documentElement.setAttribute('data-winter', 'on');
+      } else if (!isOn && typeof document.documentElement.removeAttribute === 'function') {
+        document.documentElement.removeAttribute('data-winter');
+      }
+    }
+
+    if (dom.optWinterMode) {
+      dom.optWinterMode.checked = isOn;
+      if (typeof dom.optWinterMode.closest === 'function') {
+        const row = dom.optWinterMode.closest('.winter-setting-row');
+        if (row && row.classList) row.classList.toggle('active', isOn);
+      }
+    }
+
+    if (saveToStorage) {
+      try {
+        localStorage.setItem(WINTER_MODE_STORAGE_KEY, isOn ? '1' : '0');
+      } catch (e) {
+        console.error('Помилка запису зимового режиму в localStorage', e);
+      }
+    }
+  }
+
   // Синхронізація теми в реальному часі між вкладками (наприклад, зміна теми на сторінці about.html)
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('storage', (e) => {
       if (e.key === THEME_STORAGE_KEY && e.newValue && e.newValue !== state.theme) {
         applyTheme(e.newValue, false);
+      }
+      if (e.key === WINTER_MODE_STORAGE_KEY) {
+        applyWinterMode(e.newValue === '1', false);
       }
     });
 
@@ -1712,9 +1760,12 @@
         }
       }
       if (state.selectedSettlement) {
-        const isSmtQuery = /(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(rawQuery);
-        const isSeloQuery = /(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(rawQuery);
-        const isMistoQuery = /(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(rawQuery);
+        const maskedRawForType = (engine && engine.protectCompoundTypeSettlements)
+          ? engine.protectCompoundTypeSettlements(rawQuery).masked
+          : rawQuery;
+        const isSmtQuery = /(?<!\p{L})(?:смт|селище міського типу|селище|сел\.?)(?!\p{L})/iu.test(maskedRawForType);
+        const isSeloQuery = /(?<!\p{L})(?:село|с\.)(?!\p{L})/iu.test(maskedRawForType);
+        const isMistoQuery = /(?<!\p{L})(?:місто|м\.)(?!\p{L})/iu.test(maskedRawForType);
         const selType = (state.selectedSettlement.type || '').toLowerCase();
         if (isSmtQuery && (selType === 'село' || selType === 'місто')) {
           state.selectedSettlement = null;
@@ -1735,10 +1786,13 @@
       const explicitRaion = state.selectedSettlement
         ? (state.selectedSettlement.cleanRaion || state.selectedSettlement.raion)
         : (parsed.detectedRaion || (parsed.facets && parsed.facets.raion));
+      const explicitOblast = state.selectedSettlement
+        ? (state.selectedSettlement.cleanOblast || state.selectedSettlement.oblast)
+        : (parsed.detectedOblast || (parsed.facets && parsed.facets.oblast));
       const selRaionClean = cleanRaionName(explicitRaion || '').toLowerCase();
       const selRaion = selRaionClean.slice(0, 4);
       const targetNum = (parsed.targetBranchNumber || parsed.postalCode || '').toString();
-      const checkBranch = (b, applyRaionFilter = true) => {
+      const checkBranch = (b, applyRaionFilter = true, applyOblastFilter = true) => {
         const bNum = String(b.index || b.number || b.postalCode || '');
         // Якщо в статичній базі є точний збіг за 5-значним індексом (або 4-6 значним поштоматом/відділенням),
         // колізія омонімів населеного пункту в іншій області (наприклад, село Київ у Миколаївській обл. vs столиця Київ)
@@ -1753,7 +1807,7 @@
         const matchesCity = bc === selName || (b._suburbs && b._suburbs.includes(selName));
         if (!matchesCity) return false;
         const bObl = (b.oblast || b.region || '').toLowerCase();
-        if (selObl && bObl && !bObl.includes(selObl)) return false;
+        if (applyOblastFilter && selObl && bObl && !bObl.includes(selObl)) return false;
         if (applyRaionFilter && selRaionClean) {
           const bRai = (b.raion || b.district || '').toLowerCase();
           if (bRai && !bRai.includes(selRaion) && !areRaionsCompatible(selRaionClean, b.raion || b.district)) return false;
@@ -1761,14 +1815,20 @@
         return true;
       };
 
-      let filteredMatches = staticMatches.filter(b => checkBranch(b, true));
+      let filteredMatches = staticMatches.filter(b => checkBranch(b, true, true));
       // Якщо користувач вказав помилковий район у пошуковому рядку (наприклад: "кобаків Галицький Івано-Франківська 1",
       // де с. Кобаки насправді знаходиться у Косівському р-ні), і жорсткий фільтр дав 0 результатів:
       // робимо Google-like фолбек без конфліктного району, якщо у цьому населеному пункті є діючі відділення
       if (filteredMatches.length === 0 && selRaionClean && !state.selectedSettlement) {
-        const relaxedMatches = staticMatches.filter(b => checkBranch(b, false));
+        const relaxedMatches = staticMatches.filter(b => checkBranch(b, false, true));
         if (relaxedMatches.length > 0) {
           filteredMatches = relaxedMatches;
+        }
+      }
+      if (filteredMatches.length === 0 && !state.selectedSettlement && !explicitOblast) {
+        const relaxedOblastMatches = staticMatches.filter(b => checkBranch(b, false, false));
+        if (relaxedOblastMatches.length > 0) {
+          filteredMatches = relaxedOblastMatches;
         }
       }
       staticMatches = filteredMatches;
@@ -7435,12 +7495,19 @@
     lastPresetLivePreviewStr = '';
     draftCopyPresets = JSON.parse(JSON.stringify(userCopyPresets));
     renderPresetModalUI();
+    applyWinterMode(getStoredWinterMode(), false);
     if (dom.copyPresetModal && typeof dom.copyPresetModal.showModal === 'function') {
       dom.copyPresetModal.showModal();
     }
   }
 
   function initCopyPresetBuilder() {
+    if (dom.optWinterMode) {
+      dom.optWinterMode.addEventListener('change', () => {
+        applyWinterMode(dom.optWinterMode.checked, true);
+      });
+    }
+
     if (dom.btnHeaderCopySettings) {
       dom.btnHeaderCopySettings.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -7875,6 +7942,7 @@
   function init() {
     prewarmBranchIndices();
     applyTheme(getStoredTheme(), false);
+    applyWinterMode(getStoredWinterMode(), false);
     initEventListeners();
     setClarityTag('service', state.currentService === 'novaposhta' ? 'NP' : 'UKR');
     updateBottomBarVisibility();
@@ -7924,6 +7992,7 @@
   window.loadCopyPresets = loadCopyPresets;
   window.saveCopyPresets = saveCopyPresets;
   window.openCopyPresetModal = openCopyPresetModal;
+  window.applyWinterMode = applyWinterMode;
   window.assembleCopyStringFromPreset = assembleCopyStringFromPreset;
   window.triggerAutocomplete = triggerAutocomplete;
   window.renderFrequentChips = renderFrequentChips;
