@@ -14,7 +14,7 @@
   };
 
   // 1.00 М'ЯКЕ ОЧИЩЕННЯ СМІТТЄВИХ СИМВОЛІВ ЧАТІВ ТА МЕСЕНДЖЕРІВ
-  const RE_POST_PREFIX_NP = /(?<!\p{L})(?:нова|нової|нвоа|ноав|нвао)\s+(?:пошта|пошти|пошат|пошт|општа|општи|пошту)(?!\p{L})/giu;
+  const RE_POST_PREFIX_NP = /(?<!\p{L})(?:нова|нової|новая|новой|нвоа|ноав|нвао)\s+(?:пошта|пошти|пошат|пошт|општа|општи|пошту|почта|почты|почту|почт)(?!\p{L})/giu;
   const RE_POST_PREFIX_UP = /(?<!\p{L})(?:укрпошта|укрпошти|укрпошт|укр\s+пошта|укр\s+пошти|укр\s+поашт|укрпоашт|укрпошат|укр|уп|нп)(?!\p{L})/giu;
   const RE_LEADING_DASH = /^\s*[-–—]\s*/;
   const RE_JOINED_LETTER_NUM = /([А-Яа-яІіЇїЄєA-Za-z]{2,})(\d+)/gu;
@@ -58,6 +58,12 @@
     [ /(?<!\p{L})тро[їи]ц[ьб]?к[еоа-я]*\s+сафонов[еа-я]*(?!\p{L})/giu, 'троїцько-сафонове' ],
     [ /(?<!\p{L})св[іея]топетр[ів]*ськ[еоа-я]*(?!\p{L})/giu, 'святопетрівське' ],
     [ /(?<!\p{L})новов+олинськ[а-я]*(?!\p{L})/giu, 'нововолинськ' ],
+    [ /(?<!\p{L})любомил[ьа-яіїєґ]*(?!\p{L})/giu, 'любомль' ],
+    [ /(?<!\p{L})(?:рава|раву)\s+ру[а-яіїєґ]*(?!\p{L})/giu, 'рава-руська' ],
+    [ /(?<!\p{L})раву\s+р(?!\p{L})/giu, 'рава-руська' ],
+    [ /(?<!\p{L})кам['ʼ’`]?янец[ья]?\s+по[а-яіїєґ]*(?!\p{L})/giu, 'камянець-подільський' ],
+    [ /(?<!\p{L})іванофра[а-яіїєґ]*(?!\p{L})/giu, 'івано-франківськ' ],
+    [ /(?<!\p{L})кри\s+рі(?!\p{L})/giu, 'кривий ріг' ],
     [ /(\d+)[ї=\\\/+=~!@#$%^&*`~;:]+/giu, '$1 ' ]
   ];
 
@@ -77,11 +83,19 @@
   function sanitizeChatQuery(raw) {
     if (!raw) return '';
     let text = stripApostrophes(String(raw).trim());
+    // Розділяємо злиті CamelCase-слова (напр. "областьСлавутичВідділення 1" -> "область Славутич Відділення 1")
+    text = text.replace(/([а-яіїєґ])([А-ЯІЇЄҐ])/gu, '$1 $2');
 
     // 0. Очищення префіксів служб з опечатками ("нвоа пошат", "ноав пошта", "нова општа", "укр поашт" тощо)
     text = text.replace(RE_POST_PREFIX_NP, ' ')
                .replace(RE_POST_PREFIX_UP, ' ')
                .replace(RE_LEADING_DASH, ' ');
+
+    // Видалення українських номерів телефонів (9-11 цифр, не зачіпає 5-6 значні індекси/поштомати)
+    text = text.replace(/(?<!\d)(?:\+?38[\s(-]*)?\(?0\d{2}\)?[\s)-]*\d{2,3}[\s-]*\d{2}[\s-]*\d{2,3}(?!\d)/g, ' ');
+
+    // Нормалізація початкової кириличної "о"/"О" замість нуля перед 4 цифрами ("о7201" -> "07201")
+    text = text.replace(/(?<!\p{L})[оО](\d{4})(?!\d)/gu, '0$1');
 
     // 0.1 Відокремлення літер від цифр при злитому написанні ("Київ1" -> "Київ 1", "Хрещатик15" -> "Хрещатик 15", "15Хрещатик" -> "15 Хрещатик")
     // Використовуємо {2,}, щоб зберегти літери корпусів/будинків ("15а", "24б", "39є")
@@ -1189,8 +1203,9 @@
   // 5. РОЗПІЗНАВАННЯ ОБЛАСТІ ТА РАЙОНУ З UNICODE WORD BOUNDARIES
   function detectOblast(text) {
     if (!text) return null;
+    const maskedForOblast = String(text).replace(/(?<!\p{L})новоград[\s-]+волинськ[а-яіїєґ]*(?!\p{L})/giu, ' ');
     const oblRegex = /(?<!\p{L})(київська|львівська|івано-франківська|тернопільська|дніпропетровська|одеська|харківська|вінницька|полтавська|житомирська|запорізька|миколаївська|черкаська|чернігівська|рівненська|волинська|закарпатська|чернівецька|хмельницька|сумська|кіровоградська|донецька|луганська|херсонська)(?!\p{L})\s*(?:область|обл)?/giu;
-    const m = text.match(oblRegex);
+    const m = maskedForOblast.match(oblRegex);
     if (m) {
       const oblRaw = m[0].trim().toLowerCase();
       const hasExplicitOblastKeyword = /(?:область|обл(?:\.|\b))/i.test(m[0]);
@@ -1262,8 +1277,8 @@
     }
 
     // 2. Словник популярних скорочень областей (Oblast Aliases: "хмель", "терн", "іф", тощо)
-    const words = text.toLowerCase().split(/[^\p{L}0-9]+/u).filter(Boolean);
-    const hasExplicitOblastKeyword = /(?:область|обл(?:\.|\b))/i.test(text);
+    const words = maskedForOblast.toLowerCase().split(/[^\p{L}0-9]+/u).filter(Boolean);
+    const hasExplicitOblastKeyword = /(?:область|обл(?:\.|\b))/i.test(maskedForOblast);
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
       if (w === 'дніпро' || w === 'днепр') {
@@ -1350,20 +1365,23 @@
       }
     }
     // Район як прикметник (-ський/цький/зький) або скорочення (включно з бездефісним та усіченим записом довжиною >= 9)
-    const raionRegex = /(?<!\p{L})([А-Яа-яІіЇїЄєҐґ'-]+(?:ський|цький|зький|ського|цького|зького|ському|цькому|зькому|ські|цькі|зькі))(?!\p{L})\s*(?:район|району|р-н)?|(?<!\p{L})([А-Яа-яІіЇїЄєҐґ'-]+(?:ськ|цьк|зьк|сь))\s+(?:район|району|р-н)(?!\p{L})|(?<!\p{L})([А-Яа-яІіЇїЄєҐґ'-]{7,}(?:ськи|цьки|зьки|ськ|цьк|зьк|сь))(?!\p{L})/giu;
+    const raionRegex = /(?<!\p{L})([А-Яа-яІіЇїЄєҐґ'-]+(?:ський|цький|зький|ського|цького|зького|ському|цькому|зькому|ські|цькі|зькі))(?!\p{L})\s*(?:район|району|р-н|рай\.?)?|(?<!\p{L})([А-Яа-яІіЇїЄєҐґ'-]+(?:ськ|цьк|зьк|сь))\s+(?:район|району|р-н|рай\.?)(?!\p{L})|(?<!\p{L})([А-Яа-яІіЇїЄєҐґ'-]{7,}(?:ськи|цьки|зьки|ськ|цьк|зьк|сь))(?!\p{L})/giu;
     const m = text.match(raionRegex);
     if (!m) return null;
     for (let cand of m) {
-      let r = cand.replace(/(?:район|району|р-н)/gi, '').trim().toLowerCase();
+      let r = cand.replace(/(?:район|району|р-н|рай\.?)/gi, '').trim().toLowerCase();
       if (isOblastToken(r)) continue;
-      // Захист: якщо немає явного слова "район/р-н", а токен є обласним центром (наприклад "Хмельницький 2")
-      // або відомим містом на -ськ/-цьк/-зьк (наприклад "Бердянськ", "Слов'янськ", "Луганськ") — це місто, а не район!
-      const hasExplicitRaionWord = /(?:район|району|р-н)/i.test(cand);
+      // Захист: якщо немає явного слова "район/р-н/рай", а токен є обласним центром (наприклад "Хмельницький 2")
+      // або відомим містом/історичним аліасом (наприклад "Новоград-Волинський", "Переяслав-Хмельницький", "Бердянськ") — це місто, а не район!
+      const hasExplicitRaionWord = /(?:район|району|р-н|рай\.?)/i.test(cand);
       if (!hasExplicitRaionWord && (REGIONAL_CENTERS.has(r) || REGIONAL_CENTERS.has(canonText(r)))) {
         continue;
       }
-      if (!hasExplicitRaionWord && /(?:ськ|цьк|зьк)$/i.test(r) &&
-          (_settlementsByName.has(r) || _settlementsByAlias.has(r) || _allSettlementsByName.has(r))) {
+      if (!hasExplicitRaionWord && (
+          SETTLEMENT_ALIASES_MAP.has(r) ||
+          (r.includes('-') && (_settlementsByName.has(r) || _settlementsByAlias.has(r) || _allSettlementsByName.has(r))) ||
+          (/(?:ськ|цьк|зьк)$/i.test(r) && (_settlementsByName.has(r) || _settlementsByAlias.has(r) || _allSettlementsByName.has(r)))
+      )) {
         continue;
       }
       const rawCandToken = r;
@@ -2514,6 +2532,7 @@
     // Захист: точний збіг назви населеного пункту має абсолютний пріоритет над префіксами довших назв.
     // Заборонено замінювати точну назву "Славута" на "Славутич" тощо.
     let outOfContextMatch = null;
+    let weakInContextMatch = null;
     if (w.length >= 4) {
       const maxAllowedDist = w.length >= 8 ? 3 : (w.length >= 5 ? 2 : 1);
       const cObl = (contextOblast || '').toLowerCase();
@@ -2575,7 +2594,10 @@
       }
 
       if (bestInContext) {
-        return bestInContext;
+        if (minInDist <= 1) {
+          return bestInContext;
+        }
+        weakInContextMatch = { match: bestInContext, dist: minInDist };
       }
       if (bestOutOfContext) {
         outOfContextMatch = bestOutOfContext;
@@ -2663,7 +2685,7 @@
             }
           }
 
-          if (bestSkMatch && bestSkScore > 0) {
+          if (bestSkMatch && bestSkScore > 0 && (!weakInContextMatch || minSkDist < weakInContextMatch.dist)) {
             return {
               name: bestSkMatch.cleanName || bestSkMatch.name,
               oblast: bestSkMatch.oblast,
@@ -2674,6 +2696,9 @@
           }
         }
       }
+    }
+    if (weakInContextMatch) {
+      return weakInContextMatch.match;
     }
 
     // 3.5. Локальний нечіткий пошук сіл/смт у межах відомого району чи області
@@ -3196,6 +3221,18 @@
               mergedTokens.push(cur);
               continue;
             }
+            // Точний збіг має пріоритет над попереднім нечітким збігом (напр. "ореста" -> Одеса перед точним "київ" -> Київ)
+            if (hasCityTypo && isExact && !isCurStreetInPrev) {
+              const prevIndex = mergedTokens.lastIndexOf(detectedCity.name.toLowerCase());
+              if (prevIndex !== -1 && rawCityToken) {
+                mergedTokens[prevIndex] = rawCityToken.toLowerCase();
+              }
+              detectedCity = foundSingle;
+              rawCityToken = cur;
+              hasCityTypo = false;
+              mergedTokens.push(foundSingle.name.toLowerCase());
+              continue;
+            }
             // Малий населений пункт (село/смт) має безумовний пріоритет як цільове місто над містом/райцентром
             const isVillage = foundSingle.type === 'село' || foundSingle.type === 'смт' || foundSingle.type === 'селище';
             const prevIsCity = !detectedCity.type || detectedCity.type === 'місто';
@@ -3356,7 +3393,7 @@
     let targetBranchNumber = null;
 
     // 2.1. Пріоритет: Явне зазначення відділення або поштомату
-    const explicitBranchMatch = corrected.match(/(?<!\p{L})(?:поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|відділення|віділення|відділ|від(?!\p{L})|поштове(?:\s*\(?ий\)?)?|вантажне(?:\s*\(?ий\)?)?|№|#)\.?\s*(?:№|#)?\s*(\b\d{1,6}\b)/iu);
+    const explicitBranchMatch = corrected.match(/(?<!\p{L})(?:поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|відділення|віділення|відділ|від(?!\p{L})|отделение|отделения|отделении|отд(?!\p{L})|поштове(?:\s*\(?ий\)?)?|вантажне(?:\s*\(?ий\)?)?|№|#)\.?\s*(?:№|#)?\s*(\b\d{1,6}\b)/iu);
     if (explicitBranchMatch) {
       const candNum = explicitBranchMatch[1];
       if (isPostomatKeyword(explicitBranchMatch[0]) && parseInt(candNum, 10) < 1000) {
@@ -3465,9 +3502,9 @@
     let stripped = ctspParse.restore(
       ctspParse.masked
         .replace(/(?<!\p{L})(київська|львівська|івано-франківська|тернопільська|дніпропетровська|одеська|харківська|вінницька|полтавська|житомирська|запорізька|миколаївська|черкаська|чернігівська|рівненська|волинська|закарпатська|чернівецька|хмельницька|сумська|кіровоградська|донецька|луганська|херсонська)(?!\p{L})\s*(?:область|обл)?/giu, ' ')
-        .replace(/(?<!\p{L})([А-Яа-яІіЇїЄє]+(?:ський|цький|зький|ського|цького|зького))(?!\p{L})\s*(?:район|району|р-н)?/giu, ' ')
-        .replace(/(?<!\p{L})(?:нова\s+пошта|нової\s+пошти|укрпошта|укрпошти|укрпошт|укр|уп|нп)(?!\p{L})/giu, ' ')
-        .replace(/(?<!\p{L})(?:область|області|обл|район|району|р-н|р-он|смт|селище|село|с|місто|м|відділення|віділення|відділ|поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|пошта|вулиця|вул|просп|проспект|бульв|бульвар)(?!\p{L})/giu, ' ')
+        .replace(/(?<![\p{L}-])([А-Яа-яІіЇїЄє]+(?:ський|цький|зький|ського|цького|зького))(?!\p{L})\s*(?:район|району|р-н|рай\.?)?/giu, ' ')
+        .replace(/(?<!\p{L})(?:нова\s+пошта|нової\s+пошти|новая\s+почта|новой\s+почты|укрпошта|укрпошти|укрпошт|укр|уп|нп)(?!\p{L})/giu, ' ')
+        .replace(/(?<!\p{L})(?:область|області|обл|район|району|р-н|р-он|смт|селище|село|с|місто|м|відділення|віділення|відділ|отделение|отделения|отделении|отд|поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|пошта|почта|почты|вулиця|вул|просп|проспект|бульв|бульвар)(?!\p{L})/giu, ' ')
         .replace(/[№#]/g, ' ')
         .replace(/\b\d+\b/g, ' ')
     );
@@ -5604,10 +5641,10 @@
 
   // Стоп-слова та прийменники
   const STOP_WORDS = new Set([
-    'відділення', 'відділ', 'відд', 'вд', 'склад', 'поштомат', 'почтомат', 'пошт', 'п/м', 'пм',
+    'відділення', 'відділ', 'відд', 'вд', 'отделение', 'отделения', 'отделении', 'отд', 'склад', 'поштомат', 'почтомат', 'пошт', 'п/м', 'пм',
     'пункт', 'приймання', 'видачі', 'вулиця', 'вул', 'просп', 'проспект', 'бульвар',
     'бульв', 'провулок', 'пров', 'площа', 'пл', 'шосе', '№', '#', 'номер',
-    'нова', 'пошта', 'пошти', 'нової', 'нп', 'укрпошта', 'укрпошти', 'укр', 'уп',
+    'нова', 'пошта', 'пошти', 'нової', 'новая', 'почта', 'почты', 'новой', 'нп', 'укрпошта', 'укрпошти', 'укр', 'уп',
     'у', 'в', 'на', 'по', 'до', 'з', 'із', 'зі', 'біля', 'для', 'та', 'і',
     'район', 'району', 'р-н', 'р-он', 'область', 'області', 'обл', 'смт', 'селище', 'сел', 'село', 'с', 'місто', 'м'
   ]);
@@ -5741,7 +5778,7 @@
     // 1. Номер відділення або поштомату
     let number = null;
     const isPostomatQuery = isPostomatKeyword(text);
-    const explicitBranchMatch = text.match(/(?<!\p{L})(?:поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|відділення|віділення|відділ|від(?!\p{L})|поштове(?:\s*\(?ий\)?)?|вантажне(?:\s*\(?ий\)?)?|№|#)\.?\s*(?:№|#)?\s*(\b\d{1,6}\b)/iu);
+    const explicitBranchMatch = text.match(/(?<!\p{L})(?:поштомат|поштомата|поштомати|почтомат|пошт|п\/м|пм|відділення|віділення|відділ|від(?!\p{L})|отделение|отделения|отделении|отд(?!\p{L})|поштове(?:\s*\(?ий\)?)?|вантажне(?:\s*\(?ий\)?)?|№|#)\.?\s*(?:№|#)?\s*(\b\d{1,6}\b)/iu);
     if (explicitBranchMatch) {
       const cand = explicitBranchMatch[1];
       if (isPostomatKeyword(explicitBranchMatch[0]) && parseInt(cand, 10) < 1000) {
@@ -5828,15 +5865,15 @@
       raion = detectedR;
       if (detectRaion.lastRawToken) {
         const escRaw = detectRaion.lastRawToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        text = text.replace(new RegExp('(?<!\\p{L})' + escRaw + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н)?(?!\\p{L})', 'giu'), ' ');
+        text = text.replace(new RegExp('(?<!\\p{L})' + escRaw + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н|рай\\.?)?(?!\\p{L})', 'giu'), ' ');
       }
-      text = text.replace(new RegExp('(?<!\\p{L})' + detectedR + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н)?(?!\\p{L})', 'giu'), ' ');
+      text = text.replace(new RegExp('(?<!\\p{L})' + detectedR + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н|рай\\.?)?(?!\\p{L})', 'giu'), ' ');
       for (const [root, fullR] of Object.entries(RAION_ROOT_MAP)) {
         if (fullR.toLowerCase() === raion.toLowerCase() || areRaionsCompatible(fullR, raion)) {
           const escRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          text = text.replace(new RegExp('(?<!\\p{L})' + escRoot + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н)?(?!\\p{L})', 'giu'), ' ');
+          text = text.replace(new RegExp('(?<!\\p{L})' + escRoot + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н|рай\\.?)?(?!\\p{L})', 'giu'), ' ');
           const escCanon = canonText(root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          text = text.replace(new RegExp('(?<!\\p{L})' + escCanon + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н)?(?!\\p{L})', 'giu'), ' ');
+          text = text.replace(new RegExp('(?<!\\p{L})' + escCanon + '(?:ський|ського|ському|ським)?\\s*(?:район|р-н|рай\\.?)?(?!\\p{L})', 'giu'), ' ');
         }
       }
       // Захист від одруків у назві району: видаляємо з тексту запиту будь-яке слово, схоже на знайдений район (Damerau-Levenshtein <= 1)
@@ -5854,6 +5891,11 @@
           }
         }
       }
+    }
+    // Прибираємо скорочення "рай" лише якщо вже визначено район або в тексті є інше змістовне слово (>= 4 літери, крім "бережанський" для с. Рай)
+    const hasOtherLongWordForRai = text.split(/[\s,.;/\\-]+/).some(w => w.length >= 4 && !/^(?:бережан|тернопіль)/i.test(w));
+    if (raion || hasOtherLongWordForRai) {
+      text = text.replace(/(?<!\p{L})рай\.?(?!\p{L})/giu, ' ');
     }
 
     // 3.5. Територіальна громада (ОТГ / ТГ / територіальна громада)
@@ -5899,7 +5941,7 @@
     const ctspFac = protectCompoundTypeSettlements(text);
     text = ctspFac.restore(
       ctspFac.masked
-        .replace(/(?<!\p{L})(?:район|району|р-н|р-он|область|області|обл|смт|селище|сел|село|с|місто|м|відділення|віділення|відділ|вантажне(?:\s+ий)?|вантажний|вантаж|карго|cargo|поштомат|поштомата|поштомати|почтомат|поштове(?:\s+ий)?|пошт|пм|нова\s+пошта|укрпошта|укрпошти|укр|уп|нп|вулиця|вул|просп|проспект|бульв|бульвар|пл|площа|шосе|провулок|пров|номер|№|#)(?!\p{L})/giu, ' ')
+        .replace(/(?<!\p{L})(?:район|району|р-н|р-он|область|області|обл|смт|селище|сел|село|с|місто|м|відділення|віділення|відділ|отделение|отделения|отделении|отд|вантажне(?:\s+ий)?|вантажний|вантаж|карго|cargo|поштомат|поштомата|поштомати|почтомат|поштове(?:\s+ий)?|пошт|пм|нова\s+пошта|новая\s+почта|новой\s+почты|укрпошта|укрпошти|укр|уп|нп|вулиця|вул|просп|проспект|бульв|бульвар|пл|площа|шосе|провулок|пров|номер|№|#)(?!\p{L})/giu, ' ')
         .replace(/(?<!\p{L})(?:селище міського типу|смт|селище|місто|село)(?!\p{L})/giu, ' ')
         .replace(/(?<!\p{L})(?:м|с)(?!\p{L})/giu, ' ')
     )
@@ -5930,14 +5972,17 @@
       }
       if (foundSettlementsInOrder.length > 0) {
         const firstSettlementName = (foundSettlementsInOrder[0].s.cleanName || foundSettlementsInOrder[0].s.name).toLowerCase();
+        const firstIsExact = Boolean(foundSettlementsInOrder[0].raw) && canonText(foundSettlementsInOrder[0].raw) === canonText(firstSettlementName);
         const firstHasBranches = _settlementsByName.has(firstSettlementName) || _settlementsByName.has(canonCity(firstSettlementName));
         const isFirstRegCenter = REGIONAL_CENTERS.has(firstSettlementName) || REGIONAL_CENTERS.has(canonText(firstSettlementName));
-        if (!isFirstRegCenter && firstHasBranches) {
+        if (firstIsExact && !isFirstRegCenter && firstHasBranches) {
           const currentWordLow = words[i].toLowerCase();
           const isCurrentRegCenter = REGIONAL_CENTERS.has(currentWordLow) || REGIONAL_CENTERS.has(canonText(currentWordLow)) || Boolean(isOblastToken(currentWordLow));
           const isCurrentKnownMajor = _settlementsByName.has(currentWordLow) || _settlementsByName.has(canonCity(currentWordLow));
+          const isCurrentExactVillage = (_allSettlementsByName.has(currentWordLow) || _allSettlementsByName.has(canonCity(currentWordLow))) &&
+            !isStreetOfCity(firstSettlementName, currentWordLow);
           const isFuzzyRegCenter = currentWordLow.length >= 4 && Array.from(REGIONAL_CENTERS).some(rc => damerauLevenshtein(currentWordLow, rc) <= 1);
-          if (!isCurrentRegCenter && !isCurrentKnownMajor && !isFuzzyRegCenter) {
+          if (!isCurrentRegCenter && !isCurrentKnownMajor && !isCurrentExactVillage && !isFuzzyRegCenter) {
             break;
           }
         }
@@ -6033,8 +6078,11 @@
     // Якщо кандидат А містить кандидата Б у своєму списку вулиць або у своїх відділеннях (наприклад, Гриців містить 'вул. Київська', або Слобожанське містить 'вул. Культури'):
     // тоді кандидат Б є вулицею міста А, а не конкуруючим населеним пунктом!
     effectiveSettlements = effectiveSettlements.filter(itemB => {
+      const bIsExact = Boolean(itemB.raw) && canonText(itemB.raw) === canonText(itemB.s.cleanName || itemB.s.name);
       const isStreetOfOther = effectiveSettlements.some(itemA => {
         if (itemA === itemB) return false;
+        const aIsExact = Boolean(itemA.raw) && canonText(itemA.raw) === canonText(itemA.s.cleanName || itemA.s.name);
+        if (bIsExact && !aIsExact) return false;
         const aName = itemA.s.cleanName || itemA.s.name;
         // Захист: якщо itemA є обласним центром, а itemB - населений пункт цієї ж області,
         // це зазначення області через облцентр ("володимирець рівне", "варва чернігів", "любінь львів"),
@@ -7114,7 +7162,7 @@
 
     // Строгий парсинг цільового номера відділення:
     // Патерни: /(?:відділення|відд|склад|№|#)\s*(\d+)/i, або окрема цифра/число в кінці запиту ("Городок 1", "Борщів Бандери 1")
-    const strictNumRegex = /(?:(?<!\p{L})(?:відділення|віділення|відділ|відд|вд|склад|поштомат|почтомат|пошт|п\/м|пм)(?!\p{L})|№|#)\s*(\d+)/iu;
+    const strictNumRegex = /(?:(?<!\p{L})(?:відділення|віділення|відділ|відд|вд|отделение|отделения|отделении|отд|склад|поштомат|почтомат|пошт|п\/м|пм)(?!\p{L})|№|#)\s*(\d+)/iu;
     const strictExplicitMatch = rawQuery.match(strictNumRegex);
     const cleanSanitized = sanitizeChatQuery(rawQuery);
     const strictEndMatch = cleanSanitized.match(/(?:^|\s)(\d{1,6})\s*$/);

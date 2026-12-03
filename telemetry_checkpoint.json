@@ -1,8 +1,8 @@
 {
-  "lastAnalyzedTimestamp": "2026-11-22 13:46:34",
-  "lastAnalyzedVersion": "2.0.1",
-  "lastAnalyzedCommit": "38b20e9",
+  "lastAnalyzedTimestamp": "2026-12-03 11:23:01",
+  "lastAnalyzedVersion": "2.0.7",
+  "lastAnalyzedCommit": "e36553d",
   "lastAnalyzedTab": "📅 Останні 7 днів",
-  "analyzedRowsCount": 4915,
-  "notes": "Усі рядки з колонкою A (Дата та час) <= lastAnalyzedTimestamp вже проаналізовано та пофіксовано у v2.0.1. При наступному аналізі обробляти лише новіші рядки (> lastAnalyzedTimestamp)."
+  "analyzedRowsCount": 10827,
+  "notes": "Проаналізовано 10 827 нових рядків за 2026-11-22 13:51:39 .. 2026-12-03 11:23:01. Усунуто 8 патернів збоїв у data/fuzzySearch.js та додано 15 постійних тестів у tests/test_google_like_cases.js (реліз v2.0.7)."
 }
