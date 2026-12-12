@@ -1,8 +1,8 @@
 {
-  "lastAnalyzedTimestamp": "2026-12-03 11:23:01",
-  "lastAnalyzedVersion": "2.0.7",
+  "lastAnalyzedTimestamp": "2026-12-12 19:34:49",
+  "lastAnalyzedVersion": "2.0.9",
   "lastAnalyzedCommit": "e36553d",
   "lastAnalyzedTab": "📅 Останні 7 днів",
-  "analyzedRowsCount": 10827,
-  "notes": "Проаналізовано 10 827 нових рядків за 2026-11-22 13:51:39 .. 2026-12-03 11:23:01. Усунуто 8 патернів збоїв у data/fuzzySearch.js та додано 15 постійних тестів у tests/test_google_like_cases.js (реліз v2.0.7)."
+  "analyzedRowsCount": 11244,
+  "notes": "Проаналізовано 11 244 нових рядків за 2026-12-03 11:24:33 .. 2026-12-12 19:34:49. Усунуто 8 патернів збоїв у data/fuzzySearch.js та додано 17 постійних тестів у tests/test_google_like_cases.js (реліз v2.0.9)."
 }

@@ -20,7 +20,7 @@
   const RE_JOINED_LETTER_NUM = /([А-Яа-яІіЇїЄєA-Za-z]{2,})(\d+)/gu;
   const RE_JOINED_NUM_LETTER = /(\d+)([А-Яа-яІіЇїЄєA-Za-z]{2,})/gu;
   const RE_STREET_DOT = /(?<!\p{L})(?:вулиця|проспект|провулок|бульвар|площа|вул|просп|пров|бульв|наб|шосе|тупик)\.(?=\p{L})/giu;
-  const RE_STREET_WORD = /(?<!\p{L})(?:вулиця|проспект|провулок|бульвар|площа|вул|просп|пров|бульв)(?=[А-Яа-яІіЇїЄєA-Za-z]{3,})/giu;
+  const RE_STREET_WORD = /(?<!\p{L})(?:вулиця|проспект|провулок|бульвар|площа|вул(?!иц)|просп(?!ект)|пров(?!улок)|бульв(?!ар))(?=[А-Яа-яІіЇїЄєA-Za-z]{3,})/giu;
   const RE_SETTLE_PREFIX = /(?<!\p{L})(?:м|місто|с|село|смт|сел)\.(?=\p{L})/giu;
   const RE_COMPOUND_TYPE_SETTLEMENTS = /(?<!\p{L})((?:нове|старе|романове|руде)\s+село|(?:нове|старе)\s+місто|(?:нове|нижнє|іванове)\s+селище)(?!\p{L})/giu;
   const RE_COMPOUND_TYPE_SETTLEMENT_PAIR = /^(?:(?:нове|старе|романове|руде)\s+село|(?:нове|старе)\s+місто|(?:нове|нижнє|іванове)\s+селище)$/iu;
@@ -393,6 +393,9 @@
     ['запорожье', 'запоріжжя'],
     ['запор', 'запоріжжя'],
     ['вин', 'вінниця'],
+    ['віни', 'вінниця'],
+    ['віниц', 'вінниця'],
+    ['віниця', 'вінниця'],
     ['винница', 'вінниця'],
     ['полт', 'полтава'],
     ['жит', 'житомир'],
@@ -402,6 +405,7 @@
     ['терн', 'тернопіль'],
     ['тернополь', 'тернопіль'],
     ['франк', 'івано-франківськ'],
+    ['франків', 'івано-франківськ'],
     ['іф', 'івано-франківськ'],
     ['івано-франківсько', 'івано-франківськ'],
     ['івано-івано-франківськ', 'івано-франківськ'],
@@ -560,7 +564,13 @@
     ['артемівськ', 'бахмут'],
     ['бахмут', 'артемівськ'],
     ['курмильча', 'кормильча'],
-    ['нойно', 'нуйно']
+    ['нойно', 'нуйно'],
+    ['славсько', 'славське'],
+    ['славське', 'славсько'],
+    ['бессарабське', 'тарутине'],
+    ['тарутине', 'бессарабське'],
+    ['великомихайлівка', 'велика михайлівка'],
+    ['велика михайлівка', 'великомихайлівка']
   ]);
 
   function areCitiesEqualOrAlias(c1, c2) {
@@ -581,22 +591,26 @@
       if (item.aliases.includes(t) || item.aliases.includes(tClean)) return item.name;
     }
     // Стем-префіксне розпізнавання областей (Region Stemming):
-    // Якщо токен має довжину від 3 символів і є префіксом назви області (і не є точним містом)
+    // Якщо токен має довжину від 3 символів і однозначно (лише 1 область) є префіксом назви області (і не є точним містом)
     if (t.length >= 3 || tClean.length >= 3) {
-      for (let obl of OBLASTS) {
-        const oLower = obl.name.toLowerCase();
-        if (oLower.startsWith(t) || oLower.startsWith(tClean)) {
-          const isExactCity = (Array.isArray(UKRAINE_SETTLEMENTS) && UKRAINE_SETTLEMENTS.some(s => s.name.toLowerCase() === t || s.name.toLowerCase() === tClean)) ||
-                              (typeof _allSettlementsByName !== 'undefined' && _allSettlementsByName && (_allSettlementsByName.has(t) || _allSettlementsByName.has(tClean)));
-          if (!isExactCity) {
-            return obl.name;
+      const isExactCity = (Array.isArray(UKRAINE_SETTLEMENTS) && UKRAINE_SETTLEMENTS.some(s => s.name.toLowerCase() === t || s.name.toLowerCase() === tClean)) ||
+                          (typeof _allSettlementsByName !== 'undefined' && _allSettlementsByName && (_allSettlementsByName.has(t) || _allSettlementsByName.has(tClean)));
+      if (!isExactCity) {
+        const matchedObls = [];
+        for (let obl of OBLASTS) {
+          const oLower = obl.name.toLowerCase();
+          if (oLower.startsWith(t) || oLower.startsWith(tClean)) {
+            matchedObls.push(obl.name);
           }
+        }
+        if (matchedObls.length === 1) {
+          return matchedObls[0];
         }
       }
     }
 
     // Нечітке розпізнавання областей (Fuzzy Oblast Matcher з дистанцією Левенштейна <= 2):
-    // Наприклад: "віницька", "віниціька" -> "Вінницька", "полтаська" -> "Полтавська"
+    // Наприклад: "віницька", "віниціька" -> "Вінницька", "полтаська" -> "Полтавська", "олтавська" -> "Полтавська"
     if (t.length >= 5) {
       const isExactCity = (Array.isArray(UKRAINE_SETTLEMENTS) && UKRAINE_SETTLEMENTS.some(s => s.name.toLowerCase() === t || s.name.toLowerCase() === tClean)) ||
                           (typeof _allSettlementsByName !== 'undefined' && _allSettlementsByName && (_allSettlementsByName.has(t) || _allSettlementsByName.has(tClean)));
@@ -615,6 +629,10 @@
         if (!isSettlementDerivedStreet) {
           for (let obl of OBLASTS) {
             const oLower = obl.name.toLowerCase();
+            // Пропуск першої літери для довгих прикметникових назв областей ("олтавська" -> "Полтавська")
+            if (t.length >= 7 && /(?:ська|цька|зька)$/.test(t) && oLower.endsWith(t) && oLower.length - t.length === 1) {
+              return obl.name;
+            }
             // Перша літера має збігатися (щоб "хотинська" ніколи не перетворювалась на "Волинська" через спільний суфікс "-инська")
             if (t[0] !== oLower[0] && tClean[0] !== oLower[0]) continue;
             const oStem = oLower.replace(/(?:ська|цька|зька)$/, '');
@@ -1294,8 +1312,32 @@
         continue;
       }
       const oblName = isOblastToken(w);
+      if (!oblName && !hasExplicitOblastKeyword && w.length >= 3) {
+        const wCleanPref = w.replace(/^(.)\1+/, '$1');
+        const prefixObls = OBLASTS.filter(o => {
+          const ol = o.name.toLowerCase();
+          return ol.startsWith(w) || ol.startsWith(wCleanPref);
+        });
+        if (prefixObls.length > 1) {
+          const matchingOblsForQuery = new Set();
+          for (let j = 0; j < words.length; j++) {
+            if (j === i || /^\d+$/.test(words[j])) continue;
+            const owCanon = canonCity(words[j]);
+            const owVars = _allSettlementsByName.get(owCanon) || _allSettlementsByName.get(words[j]) || [];
+            for (const v of owVars) {
+              const hitObl = prefixObls.find(o => o.name === v.oblast);
+              if (hitObl) matchingOblsForQuery.add(hitObl);
+            }
+          }
+          if (matchingOblsForQuery.size === 1) {
+            const onlyObl = Array.from(matchingOblsForQuery)[0];
+            return { name: onlyObl.name, aliases: onlyObl.aliases, rawMatched: w };
+          }
+        }
+      }
       if (oblName) {
         // Захист від складених назв населених пунктів ("Вінницькі Хутори", "Черкаська Лозова", "Вільні Хутори")
+        // та від назв вулиць / префіксів міст у межах іншого міста ("київ харківське шосе", "фастів жито", "Львів микола")
         if (!hasExplicitOblastKeyword) {
           const nextW = words[i + 1];
           const prevW = words[i - 1];
@@ -1307,6 +1349,72 @@
             isKnownCompoundSettlement(prevW + '-' + w)
           ));
           if (isPartOfCompound) {
+            continue;
+          }
+
+          const oblPrefix4 = oblName.toLowerCase().slice(0, 4);
+          const branchSet = getActiveBranchSettlementSet();
+          let hasCityInThisOblast = false;
+          let isStreetOrRegionalCityMatch = false;
+
+          for (let j = 0; j < words.length; j++) {
+            if (j === i) continue;
+            const ow = words[j];
+            if (/^\d+$/.test(ow)) continue;
+            const owCanon = canonCity(ow);
+            const variants = _allSettlementsByName.get(owCanon) ||
+                             _allSettlementsByName.get(ow) ||
+                             (_settlementsByName.get(owCanon) ? [_settlementsByName.get(owCanon)] : []);
+            if (variants && variants.length > 0) {
+              const isOwRegCenter = REGIONAL_CENTERS.has(owCanon);
+              const hasActiveInObl = variants.some(v => {
+                if (!(v.oblast || '').toLowerCase().slice(0, 4).includes(oblPrefix4)) return false;
+                if (isOwRegCenter && !isActualRegionalCenter(ow, v.oblast) && branchSet) {
+                  return branchSet.has(owCanon + '|' + (v.oblast || '').toLowerCase().slice(0, 5));
+                }
+                return true;
+              });
+              if (hasActiveInObl) {
+                hasCityInThisOblast = true;
+                break;
+              }
+            }
+          }
+
+          if (!hasCityInThisOblast) {
+            for (let j = 0; j < words.length; j++) {
+              if (j === i) continue;
+              const ow = words[j];
+              if (/^\d+$/.test(ow)) continue;
+              const owCanon = canonCity(ow);
+              const variants = _allSettlementsByName.get(owCanon) ||
+                               _allSettlementsByName.get(ow) ||
+                               (_settlementsByName.get(owCanon) ? [_settlementsByName.get(owCanon)] : []);
+              if (variants && variants.length > 0) {
+                const mainSettlement = variants.find(v => isActualRegionalCenter(cleanSettlementName(v.cleanName || v.name), v.oblast)) || variants[0];
+                const mainName = mainSettlement.cleanName || mainSettlement.name;
+                if (isStreetOfCity(mainName, w)) {
+                  isStreetOrRegionalCityMatch = true;
+                  break;
+                }
+                if (REGIONAL_CENTERS.has(owCanon) && w.length >= 4 && isActualRegionalCenter(mainName, mainSettlement.oblast)) {
+                  const regObl5 = (mainSettlement.oblast || '').toLowerCase().slice(0, 5);
+                  if (branchSet) {
+                    for (const key of branchSet) {
+                      const pipeIdx = key.indexOf('|');
+                      if (pipeIdx > 0 && key.slice(pipeIdx + 1, pipeIdx + 6) === regObl5 && key.slice(0, pipeIdx).startsWith(w)) {
+                        isStreetOrRegionalCityMatch = true;
+                        break;
+                      }
+                    }
+                  }
+                  if (isStreetOrRegionalCityMatch) break;
+                }
+              }
+            }
+          }
+
+          if (isStreetOrRegionalCityMatch) {
             continue;
           }
         }
@@ -1345,7 +1453,11 @@
     'баштанськ': 'Баштанський',
     'олександрій': 'Олександрійський',
     'олександрійськ': 'Олександрійський',
+    'вознесен': 'Вознесенський',
+    'вознесе': 'Вознесенський',
     'вознесенськ': 'Вознесенський',
+    'кривор': 'Криворізький',
+    'криворізьк': 'Криворізький',
     'камін': 'Камінь-Каширський',
     'камінь': 'Камінь-Каширський',
     "кам'ян": 'Камінь-Каширський',
@@ -1491,6 +1603,7 @@
     'веселинівський': 'вознесенський',
     'петрівський': 'олександрійський',
     'олександрівський': 'кропивницький',
+    'кіровоградський': 'кропивницький',
     'кузнецовська': 'вараський',
     'кузнецовський': 'вараський',
     'ананьївський': 'подільський',
@@ -1654,7 +1767,7 @@
     'броварський': ['баришівський', 'згурівський', 'березанський', 'березанська', 'броварський', 'броварська'],
     'бориспільський': ['яготинський', 'переяслав-хмельницький', 'бориспільський', 'бориспільська'],
     'білоцерківський': ['рокитнянський', 'сквирський', 'таращанський', 'тетіївський', 'володарський', 'ставищенський', 'білоцерківський', 'білоцерківська'],
-    'сарненський': ['рокитнівський', 'рокитновський', 'дубровицький', 'сарненський', 'сарнинський'],
+    'сарненський': ['рокитнівський', 'рокитновський', 'дубровицький', 'володимирецький', 'сарненський', 'сарнинський'],
     'рівненський': ['костопільський', 'березнівський', 'гощанський', 'корецький', 'острозький', 'здолбунівський', 'рівненський'],
     'дубенський': ['радивилівський', 'демидівський', 'млинівський', 'дубенський'],
     'вараський': ['зарічненський', 'володимирецький', 'вараський', 'кузнецовський', 'кузнецовська'],
@@ -1662,7 +1775,7 @@
     'олександрійський': ['олександрійський', 'олександрійська', 'онуфріївський', 'петрівський', 'світловодський'],
     'вознесенський': ['вознесенський', 'веселинівський', 'братський', 'єланецький', 'доманівський', 'южноукраїнський', 'южноукраїнська'],
     'миргородський': ['миргородський', 'миргородська', 'гадяцький', 'лохвицький', 'шишацький', 'великобагачанський'],
-    'кропивницький': ['кропивницький', 'бобринецький', 'долинський', 'знам\'янський', 'знамянський', 'знам\'янська', 'знамянська', 'компаніївський', 'новгородківський', 'олександрівський', 'устинівський'],
+    'кропивницький': ['кропивницький', 'кіровоградський', 'бобринецький', 'долинський', 'знам\'янський', 'знамянський', 'знам\'янська', 'знамянська', 'компаніївський', 'новгородківський', 'олександрівський', 'устинівський'],
     'новоукраїнський': ['новоукраїнський', 'добровеличківський', 'маловисківський', 'новомиргородський'],
     'кам\'янський': ['кам\'янський', 'камʼянський', 'кам\'янська', 'камʼянська', 'п\'ятихатський', 'пятихатський', 'верхньодніпровський', 'криничанський', 'вільногірський', 'вільногірська', 'жовтоводський', 'жовтоводська'],
     'стрийський': ['жидачівський', 'сколівський', 'миколаївський', 'стрийський', 'моршинський', 'моршинська', 'новороздільський', 'новороздільська'],
@@ -3132,9 +3245,16 @@
       }
 
       if (next && !/^\d+$/.test(cur) && !/^\d+$/.test(next) && !isNextRegion) {
-        const foundCombined = findSettlementByNameOrFuzzy(cur + ' ' + next, contextOblast, contextRaion, contextType) ||
-                              findSettlementByNameOrFuzzy(cur + '-' + next, contextOblast, contextRaion, contextType) ||
-                              findSettlementByNameOrFuzzy((cur + next).replace(/-/g, ''), contextOblast, contextRaion, contextType);
+        const isCurExactActiveSettlement = cur.length >= 4 && next.length >= 2 && (_settlementsByName.has(cur) || _allSettlementsByName.has(cur));
+        let foundCombined = findSettlementByNameOrFuzzy(cur + ' ' + next, contextOblast, contextRaion, contextType) ||
+                            findSettlementByNameOrFuzzy(cur + '-' + next, contextOblast, contextRaion, contextType);
+        if (!foundCombined) {
+          const gluedCand = (cur + next).replace(/-/g, '');
+          const foundGlued = findSettlementByNameOrFuzzy(gluedCand, contextOblast, contextRaion, contextType);
+          if (foundGlued && (!isCurExactActiveSettlement || canonText(gluedCand) === canonText(foundGlued.name))) {
+            foundCombined = foundGlued;
+          }
+        }
         if (foundCombined) {
           if (!detectedCity) {
             detectedCity = foundCombined;
@@ -3162,7 +3282,12 @@
 
       // Якщо слово не склеїлося, перевіряємо нечітке зіставлення одиночного токена
       if (!/^\d+$/.test(cur)) {
-        const foundSingle = findSettlementByNameOrFuzzy(cur, contextOblast || (detectedCity ? detectedCity.oblast : null), contextRaion, contextType);
+        const prevTok = i > 0 ? filteredTokens[i - 1] : null;
+        const isPartOfFamousStreet = FAMOUS_STREETS.some(fs =>
+          (prevTok && fs === (prevTok + ' ' + cur)) ||
+          (next && fs === (cur + ' ' + next))
+        );
+        const foundSingle = isPartOfFamousStreet ? null : findSettlementByNameOrFuzzy(cur, contextOblast || (detectedCity ? detectedCity.oblast : null), contextRaion, contextType);
         if (foundSingle) {
           const sLower = foundSingle.name.toLowerCase();
           const curLower = cur.toLowerCase();
@@ -5850,9 +5975,11 @@
         const isNotOblastOrCity = !isOblastToken(lw) && !_settlementsByName.has(lw) && !_allSettlementsByName.has(lw) && !REGIONAL_CENTERS.has(lw);
         const isStreetEnding = /(?:ова|єва|ева|івка|івська|евська|ська|ського|ської|ськой|на|ного|ної|ний|яка|ого|му|ра)$/u.test(lw);
         const hasStreetPrefix = /(?:вул|вулиця|просп|проспект|бульв|бульвар|пл|площа|пров|провулок)/iu.test(textBeforeNum);
+        const textBeforeNumLow = textBeforeNum.toLowerCase();
+        const isFamousStreetEnding = FAMOUS_STREETS.some(fs => textBeforeNumLow === fs || textBeforeNumLow.endsWith(' ' + fs));
         const isLikelyStreetNumber = (val >= 3) || hasStreetPrefix;
 
-        if ((isNotOblastOrCity && isStreetEnding && isLikelyStreetNumber) || hasStreetPrefix || (isPostomatQuery && val < 1000)) {
+        if ((isNotOblastOrCity && (isStreetEnding || isFamousStreetEnding) && isLikelyStreetNumber) || hasStreetPrefix || (isPostomatQuery && val < 1000)) {
           // Число після назви вулиці або число < 1000 у запиті на поштомат є номером будинку
           building = cand;
           text = text.replace(allNumMatches[0][0], ' ');
@@ -6047,8 +6174,16 @@
       }
       if (!/\d/.test(words[i])) {
         const wLow = words[i].toLowerCase();
+        const prevWLow = i > 0 ? words[i - 1].toLowerCase() : null;
+        const nextWLow = i + 1 < words.length ? words[i + 1].toLowerCase() : null;
+        const isPartOfFamousStreetPhrase = FAMOUS_STREETS.some(fs =>
+          (prevWLow && fs === (prevWLow + ' ' + wLow)) ||
+          (nextWLow && fs === (wLow + ' ' + nextWLow))
+        );
         let s1 = null;
-        if (hasAnchoredCity) {
+        if (isPartOfFamousStreetPhrase) {
+          s1 = null;
+        } else if (hasAnchoredCity) {
           const anchor = foundSettlementsInOrder[0].s;
           const anchorName = anchor.cleanName || anchor.name;
           s1 = findSettlementByNameOrFuzzy(words[i], anchor.oblast || oblast, anchor.raion || raion, settlementType);
@@ -7164,7 +7299,7 @@
         }
       }
     }
-    const targetOblast = facets.oblast ? facets.oblast.toLowerCase() :
+    let targetOblast = facets.oblast ? facets.oblast.toLowerCase() :
       (facets.settlementOblast ? facets.settlementOblast.toLowerCase() :
       (parsed.detectedOblast ? parsed.detectedOblast.name.toLowerCase() :
       (parsed.matchedSettlement && parsed.matchedSettlement.oblast ? parsed.matchedSettlement.oblast.toLowerCase() : null)));
@@ -7201,8 +7336,10 @@
           const isStreetEnding = /(?:ова|єва|ева|івка|івська|евська|ська|ського|ської|ськой|на|ного|ної|ний|яка|ого|му|ра)$/u.test(lw);
           const hasStreetPrefix = /(?:вул|вулиця|просп|проспект|бульв|бульвар|пл|площа|пров|провулок)/iu.test(textBeforeNum);
           const numVal = parseInt(numCandidate, 10);
+          const textBeforeNumLow = textBeforeNum.toLowerCase();
+          const isFamousStreetEnding = FAMOUS_STREETS.some(fs => textBeforeNumLow === fs || textBeforeNumLow.endsWith(' ' + fs));
           const isLikelyStreetNumber = (numVal >= 3) || hasStreetPrefix;
-          if ((isNotOblastOrCity && isStreetEnding && isLikelyStreetNumber) || hasStreetPrefix || facets.building === numCandidate) {
+          if ((isNotOblastOrCity && (isStreetEnding || isFamousStreetEnding) && isLikelyStreetNumber) || hasStreetPrefix || facets.building === numCandidate) {
             isBuildingNum = true;
             streetBuildingNum = numCandidate;
           } else if (hasPostomatKeyword && numCandidate.length < 4) {
@@ -7292,6 +7429,12 @@
             }
           }
         }
+        if (!hasExplicitOblast && !facets.raion && queryOblastClean && !cityBranchesList.some(b => b.oblast && b.oblast.toLowerCase().includes(queryOblastClean))) {
+          hasExactCityInPool = true;
+          queryOblastClean = null;
+          queryOblastName = null;
+          targetOblast = null;
+        }
       } else if (!hasExplicitOblast && !facets.raion && detectedCityName.length >= 10 && poolIndex.cityBranches) {
         const dNoSpace = detectedCityName.replace(/\s+/g, '');
         const dPref5 = detectedCityName.slice(0, 5);
@@ -7318,6 +7461,8 @@
           hasStrictWarehouseInPool = Boolean(strictTargetNumber && bestCompoundBranches.some(b => String(b.number || '') === strictTargetNumber || String(b.postalCode || '') === strictTargetNumber));
           if (!hasExplicitOblast) {
             queryOblastClean = null;
+            queryOblastName = null;
+            targetOblast = null;
           }
         }
       }
@@ -7767,6 +7912,9 @@
       if (targetR) {
         cityCandidates = cityCandidates.filter(b => {
           if (b.raion) return areRaionsCompatible(targetR, b.raion);
+          if (isUkrposhta && (!queryOblastClean || (b.oblast && b.oblast.toLowerCase().includes(queryOblastClean)))) {
+            return true;
+          }
           return areRaionsCompatible(targetR, b.city) || (detectedCityName && areRaionsCompatible(targetR, detectedCityName));
         });
       }
