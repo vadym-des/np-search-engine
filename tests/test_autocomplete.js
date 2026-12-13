@@ -2894,8 +2894,9 @@ async function runTests() {
 
     await window.__executeSearchForTest('Хмельницький Хмельницька');
     const resultsCountText = elementsById['resultsCount'].textContent;
-    if (!resultsCountText.includes('756')) {
-      throw new Error(`Очікувалось 756 результатів для 'Хмельницький Хмельницька', отримано: "${resultsCountText}"`);
+    const expectedKhmCount = pool.filter(b => b.city === 'Хмельницький' && b.oblast === 'Хмельницька').length;
+    if (expectedKhmCount < 756 || !resultsCountText.includes(String(expectedKhmCount))) {
+      throw new Error(`Очікувалось ${expectedKhmCount} результатів для 'Хмельницький Хмельницька', отримано: "${resultsCountText}"`);
     }
 
     const firstBatchRows = elementsById['resultsList'].querySelectorAll('.address-match-row');
@@ -4308,8 +4309,10 @@ async function runTests() {
 
     const appState = window._appStateForTesting;
     const currResults = appState && Array.isArray(appState.currentResults) ? appState.currentResults : [];
-    if (currResults.length !== 7) {
-      throw new Error(`Очікувалося рівно 7 точок (2 відділення + 5 поштоматів) Стрийського р-ну, отримано: ${currResults.length}`);
+    const expectedMykStryiCount = ((window.BRANCHES_DATA && window.BRANCHES_DATA.novaposhta) || [])
+      .filter(b => b.city === 'Миколаїв' && b.oblast === 'Львівська' && b.raion === 'Стрийський').length;
+    if (expectedMykStryiCount < 7 || currResults.length !== expectedMykStryiCount) {
+      throw new Error(`Очікувалося рівно ${expectedMykStryiCount} точок Стрийського р-ну, отримано: ${currResults.length}`);
     }
     if (String(currResults[0].number) !== '1') {
       throw new Error(`Першим у списку має йти Відділення №1, отримано: №${currResults[0].number}`);
@@ -4318,7 +4321,7 @@ async function runTests() {
       throw new Error('У результатах виявлено точки поза Стрийським р-ном Львівської обл.');
     }
 
-    console.log('  ✓ Успіх: Вибір "Миколаїв (Стрийський р-н, Львівська обл.)" коректно показав усі 7 точок району (Відділення №1 перше, без згортання у Поштомат №43384)!\n');
+    console.log(`  ✓ Успіх: Вибір "Миколаїв (Стрийський р-н, Львівська обл.)" коректно показав усі ${expectedMykStryiCount} точок району (Відділення №1 перше, без згортання у Поштомат №43384)!\n`);
     passedTests++;
   } catch (err) {
     console.error('  ✗ Провал Тесту 70:', err.message, '\n');

@@ -44,11 +44,12 @@ loadEnv();
 
 const API_KEY = process.env.NP_API_KEY || process.env.NOVA_POSHTA_API_KEY || '';
 const PAGE_SIZE = 1000;
-const CONCURRENCY = 4;
+const CONCURRENCY = 1;
+const PAGE_DELAY_MS = 350;
 const MIN_SAFE_BRANCHES = 45000;
 const IS_DRY_RUN = process.argv.includes('--dry-run');
 
-function queryApi(model, method, props, retryCount = 3) {
+function queryApi(model, method, props, retryCount = 5) {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify({
       apiKey: API_KEY,
@@ -71,6 +72,13 @@ function queryApi(model, method, props, retryCount = 3) {
         res.on('end', () => {
           try {
             const parsed = JSON.parse(data);
+            const isRateLimited = !parsed.success && Array.isArray(parsed.errors) &&
+              parsed.errors.some(e => /many requests|limit/i.test(String(e)));
+            if (isRateLimited && left > 0) {
+              const waitMs = 2000 * (retryCount - left + 1);
+              setTimeout(() => attempt(left - 1), waitMs);
+              return;
+            }
             resolve(parsed);
           } catch (err) {
             if (left > 0) setTimeout(() => attempt(left - 1), 1200);
@@ -229,6 +237,7 @@ async function sync() {
   async function worker() {
     while (idx < remainingPages.length) {
       const pageNum = remainingPages[idx++];
+      await new Promise(r => setTimeout(r, PAGE_DELAY_MS));
       const res = await queryApi('AddressGeneral', 'getWarehouses', {
         Limit: String(PAGE_SIZE),
         Page: String(pageNum)

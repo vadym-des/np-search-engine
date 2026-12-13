@@ -94,6 +94,7 @@ assert(
 );
 
 assert(
+  (htmlContent.includes('v2.0.10') && htmlContent.includes('styles.css?v=2.0.10')) ||
   (htmlContent.includes('v2.0.9') && htmlContent.includes('styles.css?v=2.0.9')) ||
   (htmlContent.includes('v2.0.8') && htmlContent.includes('styles.css?v=2.0.8')) ||
   (htmlContent.includes('v2.0.7') && htmlContent.includes('styles.css?v=2.0.7')) ||
@@ -169,6 +170,7 @@ const swContent = fs.readFileSync(swJsPath, 'utf8');
 const changelogContent = fs.readFileSync(changelogPath, 'utf8');
 
 assert(
+  (swContent.includes("const CACHE_VERSION = 'v2.0.10';") && swContent.includes("const CACHE_NAME = 'np-search-cache-v2.0.10';")) ||
   (swContent.includes("const CACHE_VERSION = 'v2.0.9';") && swContent.includes("const CACHE_NAME = 'np-search-cache-v2.0.9';")) ||
   (swContent.includes("const CACHE_VERSION = 'v2.0.8';") && swContent.includes("const CACHE_NAME = 'np-search-cache-v2.0.8';")) ||
   (swContent.includes("const CACHE_VERSION = 'v2.0.7';") && swContent.includes("const CACHE_NAME = 'np-search-cache-v2.0.7';")) ||

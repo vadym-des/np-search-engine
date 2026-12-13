@@ -122,10 +122,11 @@ assert(
 // ТЕСТ 8: Запит каменець поділ (скорочена/розмовна назва з одруківкою)
 const p8 = window.SmartSearchEngine.parseQuery('каменець поділ');
 const r8 = window.SmartSearchEngine.searchBranches('каменець поділ', pool);
+const expectedKamCount = pool.filter(b => b.city === "Кам'янець-Подільський").length;
 assert(
-  'каменець поділ повинен запропонувати "Кам\'янець-Подільський" та знайти 130 відділень',
-  p8.didYouMeanText === "Кам'янець-Подільський" && r8.length === 130,
-  `didYouMeanText=${p8.didYouMeanText}, count=${r8.length}`
+  `каменець поділ повинен запропонувати "Кам'янець-Подільський" та знайти ${expectedKamCount} відділень`,
+  p8.didYouMeanText === "Кам'янець-Подільський" && expectedKamCount >= 130 && r8.length === expectedKamCount,
+  `didYouMeanText=${p8.didYouMeanText}, count=${r8.length}, expected=${expectedKamCount}`
 );
 
 // ТЕСТ 9: Запит каменець поділ 1 повинен точково замінити токен на Кам'янець-Подільський 1 та знайти відділення №1

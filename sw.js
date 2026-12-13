@@ -1,25 +1,25 @@
 /**
  * Service Worker для "Пошук відділень Нова Пошта & Укрпошта"
- * Версія: v2.0.9
+ * Версія: v2.0.10
  * Забезпечує миттєве оновлення (skipWaiting + clients.claim) та офлайн-доступ.
  */
 
-const CACHE_VERSION = 'v2.0.9';
-const CACHE_NAME = 'np-search-cache-v2.0.9';
+const CACHE_VERSION = 'v2.0.10';
+const CACHE_NAME = 'np-search-cache-v2.0.10';
 
 // Ресурси для попереднього кешування з версіонуванням
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=2.0.9',
-  './favicon.svg?v=2.0.9',
-  './data/branches.fast.js?v=2.0.9',
-  './data/ukrposhta_branches.js?v=2.0.9',
-  './data/all_settlements.js?v=2.0.9',
-  './data/crm_settlements.js?v=2.0.9',
-  './data/fuzzySearch.js?v=2.0.9',
-  './worker/search.worker.js?v=2.0.9',
-  './app.js?v=2.0.9'
+  './styles.css?v=2.0.10',
+  './favicon.svg?v=2.0.10',
+  './data/branches.fast.js?v=2.0.10',
+  './data/ukrposhta_branches.js?v=2.0.10',
+  './data/all_settlements.js?v=2.0.10',
+  './data/crm_settlements.js?v=2.0.10',
+  './data/fuzzySearch.js?v=2.0.10',
+  './worker/search.worker.js?v=2.0.10',
+  './app.js?v=2.0.10'
 ];
 
 // Встановлення: попереднє кешування ресурсів
