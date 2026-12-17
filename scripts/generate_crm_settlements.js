@@ -21,12 +21,17 @@ if (!fs.existsSync(whPath)) {
 }
 
 const warehouses = JSON.parse(fs.readFileSync(whPath, 'utf8'));
+const CRM_NAME_FIXES = {
+  'Олександрівка (смт.Кіровог.обл.райц)': 'Олександрівка (Кропивницький р-н. Кіров.обл)'
+};
+const normalizeCrmName = (name) => CRM_NAME_FIXES[name] || name;
+
 const crmMap = {};
 const oblastCityCount = {};
 
 // 1. Побудова карти на рівні населених пунктів
 warehouses.forEach(w => {
-  const cd = (w.CityDescription || '').trim();
+  const cd = normalizeCrmName((w.CityDescription || '').trim());
   if (cd.includes('(')) {
     const city = (w.SettlementDescription || cd.replace(/\s*\(.*\)/, '')).trim().toLowerCase();
     const obl = (w.SettlementAreaDescription || '').replace(/\s+область$/i, '').trim().toLowerCase();
@@ -74,7 +79,7 @@ if (fs.existsSync(branchesJsPath)) {
       const num = String(w.Number || '').trim();
       const lat = w.Latitude ? Number(w.Latitude).toFixed(4) : '';
       const lng = w.Longitude ? Number(w.Longitude).toFixed(4) : '';
-      whMap.set(city + '|' + num + '|' + lat + '|' + lng, w.CityDescription);
+      whMap.set(city + '|' + num + '|' + lat + '|' + lng, normalizeCrmName(w.CityDescription.trim()));
     }
   });
 
