@@ -925,6 +925,70 @@ const testCases = [
     expectedStreet: 'Незалежності України',
     expectedCrm: 'Олександрівка (Кропивницький р-н. Кіров.обл)',
     desc: 'Підказка LP-CRM для смт Олександрівка (Кіровоградська обл.) використовує актуальний формат "Олександрівка (Кропивницький р-н. Кіров.обл)" замість застарілого "смт.Кіровог.обл.райц"'
+  },
+  {
+    q: 'Черниця Миколаївський Львівська 1',
+    expectedCity: 'Черниця',
+    expectedOblast: 'Львівська',
+    expectedNum: '1',
+    expectedStreet: 'Українки',
+    expectedNoCrm: true,
+    desc: 'с. Черниця (кол. Миколаївський р-н / Стрийський р-н) не отримує чужу підказку LP-CRM "Черниця (Бродівський р-н)"'
+  },
+  {
+    q: 'Буча Київська 1',
+    expectedCity: 'Буча',
+    expectedOblast: 'Київська',
+    expectedNoCrm: true,
+    desc: 'м. Буча (Київська обл.) не отримує чужу підказку LP-CRM "Буча (селище)" від тезки-селища'
+  },
+  {
+    q: 'Винники Львівська 3',
+    expectedCity: 'Винники',
+    expectedOblast: 'Львівська',
+    expectedNum: '3',
+    expectedStreet: 'Ринок',
+    expectedNoCrm: true,
+    desc: 'м. Винники (Львівська обл.) не отримує чужу підказку LP-CRM "Винники (Дрогобицький р-н., Львівська обл.)"'
+  },
+  {
+    q: 'Славута Шепетівський 1',
+    expectedCity: 'Славута',
+    expectedOblast: 'Хмельницька',
+    expectedNum: '1',
+    expectedNoCrm: true,
+    desc: 'м. Славута (Хмельницька обл.) не отримує чужу підказку LP-CRM "Славута (Віньковецький р-н, Хмельницька обл.)"'
+  },
+  {
+    q: 'Дубно 1',
+    expectedCity: 'Дубно',
+    expectedOblast: 'Рівненська',
+    expectedNum: '1',
+    expectedNoCrm: true,
+    desc: 'м. Дубно (Дубенський р-н, Рівненська обл.) не отримує чужу підказку LP-CRM "Дубно (Рокитнівський р-н., Рівненська обл.)"'
+  },
+  {
+    q: 'Попільня 1',
+    expectedCity: 'Попільня',
+    expectedOblast: 'Житомирська',
+    expectedNum: '1',
+    expectedNoCrm: true,
+    desc: 'смт Попільня (Житомирський р-н) не отримує чужу підказку LP-CRM "Попільня (село)" через КАТОТТГ-район'
+  },
+  {
+    q: 'Березнегувате 1',
+    expectedCity: 'Березнегувате',
+    expectedOblast: 'Миколаївська',
+    expectedNum: '1',
+    expectedNoCrm: true,
+    desc: 'смт Березнегувате (Березнегуватський р-н) не отримує чужу підказку LP-CRM "Березнегувате (станція)" через КАТОТТГ-район'
+  },
+  {
+    q: 'Черниця Бродівський Львівська 1',
+    expectedCity: 'Черниця',
+    expectedOblast: 'Львівська',
+    expectedCrm: 'Черниця (Бродівський р-н)',
+    desc: 'Позитивний контроль: с. Черниця (Бродівський р-н, Львівська обл.) зберігає свою підказку LP-CRM'
   }
 ];
 
@@ -954,7 +1018,7 @@ for (let i = 0; i < testCases.length; i++) {
   const okStreet = !tc.expectedStreet || (top && top.street && top.street.toLowerCase().includes(tc.expectedStreet.toLowerCase()));
   const okType = !tc.expectedType || (top && top.settlementType && (top.settlementType.toLowerCase().includes(tc.expectedType.toLowerCase()) || (tc.expectedType === 'смт' && top.settlementType.includes('селище'))));
   const hInfo = top ? window.SmartSearchEngine.getHistoricalGeoInfo(top.city, top.raion, top.oblast, top) : null;
-  const okCrm = !tc.expectedCrm || (hInfo && hInfo.crmName === tc.expectedCrm);
+  const okCrm = (!tc.expectedCrm || (hInfo && hInfo.crmName === tc.expectedCrm)) && (!tc.expectedNoCrm || !hInfo || !hInfo.crmName);
   const okOblast = !tc.expectedOblast || (top && top.oblast === tc.expectedOblast);
   const okActualRaion = !tc.expectedActualRaion || (hInfo && hInfo.actualRaion === tc.expectedActualRaion);
   const okOldRaion = !tc.expectedOldRaion || (hInfo && hInfo.oldRaion === tc.expectedOldRaion);

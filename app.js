@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.0.11';
+  const APP_VERSION = '2.0.12';
 
   // Вебхук автоматичного запису проблемних запитів у Google Таблицю
   const TELEMETRY_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbzSV99G9gc9XEvyZRs1cxN3BU5Ka74EBPLJDO0n3R7JODWN3GAtumlIFOcj3VcDTI02/exec';
@@ -1792,7 +1792,22 @@
       const selRaionClean = cleanRaionName(explicitRaion || '').toLowerCase();
       const selRaion = selRaionClean.slice(0, 4);
       const targetNum = (parsed.targetBranchNumber || parsed.postalCode || '').toString();
-      const checkBranch = (b, applyRaionFilter = true, applyOblastFilter = true) => {
+      const normTypeBadge = (t) => {
+        if (!t) return '';
+        if (engine && engine.normalizeSettlementBadge) {
+          return engine.normalizeSettlementBadge(t).toLowerCase();
+        }
+        const tl = String(t).toLowerCase();
+        if (tl.includes('селище міського типу') || tl === 'смт') return 'смт';
+        if (tl.includes('селище')) return 'селище';
+        if (tl.includes('село')) return 'село';
+        if (tl.includes('місто')) return 'місто';
+        return tl;
+      };
+      const selTypeBadge = state.selectedSettlement && state.selectedSettlement.type
+        ? normTypeBadge(state.selectedSettlement.type)
+        : '';
+      const checkBranch = (b, applyRaionFilter = true, applyOblastFilter = true, applyTypeFilter = true) => {
         const bNum = String(b.index || b.number || b.postalCode || '');
         // Якщо в статичній базі є точний збіг за 5-значним індексом (або 4-6 значним поштоматом/відділенням),
         // колізія омонімів населеного пункту в іншій області (наприклад, село Київ у Миколаївській обл. vs столиця Київ)
@@ -1812,10 +1827,20 @@
           const bRai = (b.raion || b.district || '').toLowerCase();
           if (bRai && !bRai.includes(selRaion) && !areRaionsCompatible(selRaionClean, b.raion || b.district)) return false;
         }
+        if (applyTypeFilter && state.selectedSettlement && selTypeBadge && b.settlementType) {
+          const bTypeBadge = normTypeBadge(b.settlementType);
+          if (bTypeBadge && bTypeBadge !== selTypeBadge) return false;
+        }
         return true;
       };
 
-      let filteredMatches = staticMatches.filter(b => checkBranch(b, true, true));
+      let filteredMatches = staticMatches.filter(b => checkBranch(b, true, true, true));
+      if (filteredMatches.length === 0 && selTypeBadge && state.selectedSettlement) {
+        const relaxedTypeMatches = staticMatches.filter(b => checkBranch(b, true, true, false));
+        if (relaxedTypeMatches.length > 0) {
+          filteredMatches = relaxedTypeMatches;
+        }
+      }
       // Якщо користувач вказав помилковий район у пошуковому рядку (наприклад: "кобаків Галицький Івано-Франківська 1",
       // де с. Кобаки насправді знаходиться у Косівському р-ні), і жорсткий фільтр дав 0 результатів:
       // робимо Google-like фолбек без конфліктного району, якщо у цьому населеному пункті є діючі відділення
@@ -6169,7 +6194,10 @@
       const sOblast = cleanOblastName(item.oblast || settlement.cleanOblast || settlement.oblast || '').replace(/[()]/g, '').trim();
 
       // Запобігаємо дублюванню району з назвою міста (напр. "Кам'янець-Подільський Кам'янець-Подільський", "Коломия Коломийський"):
-      const sType = (settlement.type || item.type || item.badge || '').toLowerCase();
+      const rawSType = (settlement.type || item.type || item.badge || '').toLowerCase();
+      const sType = (window.SmartSearchEngine && window.SmartSearchEngine.normalizeSettlementBadge)
+        ? window.SmartSearchEngine.normalizeSettlementBadge(rawSType).toLowerCase()
+        : rawSType;
       if (sRaion) {
         const rCanon = (window.SmartSearchEngine && window.SmartSearchEngine.canonCity)
           ? window.SmartSearchEngine.canonCity(sRaion)
@@ -6193,6 +6221,8 @@
         fillParts.push('(смт)');
       } else if (item.title && item.title.includes('(село)')) {
         fillParts.push('(село)');
+      } else if (item.disambiguateType && sType) {
+        fillParts.push(`(${sType})`);
       }
       if (sRaion) {
         fillParts.push(sRaion);

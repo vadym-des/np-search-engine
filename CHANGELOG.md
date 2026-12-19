@@ -3,6 +3,19 @@
 Усі помітні зміни в проєкті документуються в цьому файлі.
 Формат ведеться за стандартом [Keep a Changelog](https://keepachangelog.com/) та відповідає [Semantic Versioning](https://semver.org/).
 
+## [2.0.12] — 2026-12-19
+
+### 🛡️ Глобальний фікс підказок LP-CRM (142 multi-raion колізії) та розрізнення однорайонних тезок (`смт` vs `село`)
+- **Очищення довідника LP-CRM (`data/crm_settlements.json`, `data/crm_settlements.js`, `scripts/generate_crm_settlements.js`)**:
+  - Видалено **142** отруйні 2-сегментні ярлики `city|obl`, через які **841** відділення у населених пунктах без дужок (`Черниця`, `Буча`, `Винники`, `Славута`, `Дубно`, `Яворів`, `Південне` тощо) отримували чужий район від тезок з іншого району області.
+  - У генераторі `scripts/generate_crm_settlements.js` `oblastCityCount` тепер враховує всі назви (з дужками та без) і кількість районів `oblastCityRaions`.
+- **Захист сумісності районів (`data/fuzzySearch.js`)**:
+  - Додано `isCrmCandidateCompatibleWithRaion` при fallback-пошуку за `city|obl` та прибрано крос-районний fallback у `getHistoricalGeoInfo`, коли `rLower` уже заданий (`Попільня`, `Березнегувате`, `Козівка`, `Одеради`, `Сулимівка`, `Семаківці`, `Карасин`).
+- **Дезамбігуація однорайонних тезок за типом (`data/fuzzySearch.js`, `app.js`)**:
+  - Додано `applySameRaionTypeDisambiguation` в автокомпліт (`Клесів (смт)` vs `Клесів (село)`, `Козятин`, `Бахмач`, `Оратів`, `Усатове` тощо) та фільтрацію за `selectedSettlement.type` у `checkBranch`, щоб клік на різні типи в одному районі показував лише відповідні відділення.
+- **Тести (`tests/test_google_like_cases.js`, `tests/test_autocomplete.js`)**:
+  - Додано 8 регресійних кейсів у `test_google_like_cases.js` (`253 / 253`) та ТЕСТ 71 у `test_autocomplete.js` (`71 / 71`).
+
 ## [2.0.11] — 2026-12-17
 
 ### 🏷️ Виправлення підказки LP-CRM для смт Олександрівка (Кіровоградська обл.)

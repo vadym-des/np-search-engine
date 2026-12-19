@@ -2072,6 +2072,26 @@
     return _crmBranchOverridesMap;
   }
 
+  function isCrmCandidateCompatibleWithRaion(cand, r) {
+    if (!r || !cand || !cand.includes('(')) return true;
+    const parenMatch = cand.match(/\(([^)]+)\)/);
+    if (!parenMatch) return true;
+    const paren = parenMatch[1];
+    const rm = paren.match(/([\p{L}\-']+?)\.?\s*(?:р-н\.?|район)(?=[\s.,;)]|$)/iu);
+    if (!rm) return true;
+    const parenRaion = rm[1].trim();
+    if (!parenRaion) return true;
+    if (areRaionsCompatible(r, parenRaion)) return true;
+    const rNorm = canonText(r).toLowerCase();
+    const pNorm = canonText(parenRaion).toLowerCase();
+    if (pNorm.length >= 4 && rNorm.length >= 4) {
+      const pPrefix = pNorm.slice(0, Math.min(5, pNorm.length));
+      const rPrefix = rNorm.slice(0, Math.min(5, rNorm.length));
+      if (rNorm.startsWith(pPrefix) || pNorm.startsWith(rPrefix)) return true;
+    }
+    return false;
+  }
+
   function getSettlementCrmName(cityName, rawRaion, rawOblast, branch = null) {
     if (branch && branch.id) {
       const bMap = getCrmBranchOverridesMap();
@@ -2091,7 +2111,9 @@
     }
     if (c && o) {
       const k2 = `${c}|${o}`;
-      if (cMap[k2]) return cMap[k2];
+      if (cMap[k2] && (!r || isCrmCandidateCompatibleWithRaion(cMap[k2], r))) {
+        return cMap[k2];
+      }
     }
     return null;
   }
@@ -2171,21 +2193,17 @@
       }
     }
 
-    let crmName = null;
-    if (branch && branch.id) {
-      crmName = getSettlementCrmName(cleanCity, rLower, oLower, branch);
-    }
-    if (!crmName) {
-      crmName = getSettlementCrmName(cleanCity, rLower, oLower);
-    }
-    if (!crmName && actualRaion) {
-      crmName = getSettlementCrmName(cleanCity, actualRaion, oLower);
-    }
-    if (!crmName && oldRaion) {
-      crmName = getSettlementCrmName(cleanCity, oldRaion, oLower);
-    }
-    if (!crmName) {
-      crmName = getSettlementCrmName(cleanCity, null, oLower);
+    let crmName = getSettlementCrmName(cleanCity, rLower, oLower, branch);
+    if (!crmName && !rLower) {
+      if (actualRaion) {
+        crmName = getSettlementCrmName(cleanCity, actualRaion, oLower);
+      }
+      if (!crmName && oldRaion) {
+        crmName = getSettlementCrmName(cleanCity, oldRaion, oLower);
+      }
+      if (!crmName) {
+        crmName = getSettlementCrmName(cleanCity, null, oLower);
+      }
     }
 
     const hasHistory = Boolean(oldRaion || oldName || crmName);
@@ -4341,6 +4359,54 @@
       return true;
     }
 
+    function applySameRaionTypeDisambiguation(list) {
+      if (!Array.isArray(list) || list.length < 2) return list;
+      const groups = new Map();
+      for (const item of list) {
+        if (!item || item.mode !== 'city') continue;
+        const cKey = canonCity(item.settlement || item.value || item.title || '');
+        const rKey = cleanRaionName(item.raion || '').toLowerCase();
+        const oKey = cleanOblastName(item.oblast || '').toLowerCase();
+        if (!cKey || !oKey) continue;
+        const gKey = `${cKey}|${rKey}|${oKey}`;
+        if (!groups.has(gKey)) groups.set(gKey, []);
+        groups.get(gKey).push(item);
+      }
+
+      for (const items of groups.values()) {
+        if (items.length < 2) continue;
+        const typeTags = new Set(
+          items
+            .map(it => normalizeSettlementBadge((it.settlementObj && it.settlementObj.type) || it.badge || it.type || '').toLowerCase())
+            .filter(Boolean)
+        );
+        if (typeTags.size < 2) continue;
+
+        for (const it of items) {
+          const typeTag = normalizeSettlementBadge((it.settlementObj && it.settlementObj.type) || it.badge || it.type || '').toLowerCase();
+          if (!typeTag) continue;
+          it.disambiguateType = true;
+
+          const currentFill = (it.textToFill || '').trim();
+          if (!/\((?:смт|село|місто|селище)\)/i.test(currentFill)) {
+            const baseName = cleanSettlementName(it.settlement || it.value || '');
+            const rClean = cleanRaionName(it.raion || '');
+            const oClean = cleanOblastName(it.oblast || '');
+            if (currentFill && baseName && currentFill.toLowerCase().startsWith(baseName.toLowerCase())) {
+              const rest = currentFill.slice(baseName.length).trim();
+              it.textToFill = rest ? `${baseName} (${typeTag}) ${rest}` : `${baseName} (${typeTag})`;
+            } else {
+              const parts = [baseName, `(${typeTag})`];
+              if (rClean) parts.push(rClean);
+              if (oClean && oClean.toLowerCase() !== baseName.toLowerCase()) parts.push(oClean);
+              it.textToFill = parts.filter(Boolean).join(' ');
+            }
+          }
+        }
+      }
+      return list;
+    }
+
     // Допоміжний метод: побудова підказки відділення/поштомату у дворядковому форматі LP-CRM (Branch Suggestion Mode):
     // Рядок 1 (жирний): [Іконка] Відділення/Поштомат №X • (вага: до 30 кг / до 1100 кг)
     // Рядок 2 (вторинний сірий): вул. [Назва вулиці], [номер будинку] (Орієнтир/магазин, якщо є)
@@ -4852,7 +4918,7 @@
       }
 
       if (suggestions.length > 0) {
-        return suggestions;
+        return applySameRaionTypeDisambiguation(suggestions);
       }
     }
 
@@ -5137,7 +5203,7 @@
     }
 
     if (suggestions.length > 0) {
-      return suggestions;
+      return applySameRaionTypeDisambiguation(suggestions);
     }
 
     // КРОК 1: Префіксний пошук населених пунктів (City Suggestion Mode)
@@ -5495,7 +5561,7 @@
       }
     }
 
-    return suggestions;
+    return applySameRaionTypeDisambiguation(suggestions);
   }
 
   // 7. ДОВІДНИК ПЕРЕЙМЕНОВАНИХ ВУЛИЦЬ ТА МІСТ (ЗВІРКА З LP-CRM ТА ДЕКОМУНІЗАЦІЯ)

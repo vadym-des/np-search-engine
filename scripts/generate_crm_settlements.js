@@ -28,36 +28,42 @@ const normalizeCrmName = (name) => CRM_NAME_FIXES[name] || name;
 
 const crmMap = {};
 const oblastCityCount = {};
+const oblastCityRaions = {};
 
 // 1. Побудова карти на рівні населених пунктів
 warehouses.forEach(w => {
   const cd = normalizeCrmName((w.CityDescription || '').trim());
-  if (cd.includes('(')) {
-    const city = (w.SettlementDescription || cd.replace(/\s*\(.*\)/, '')).trim().toLowerCase();
-    const obl = (w.SettlementAreaDescription || '').replace(/\s+область$/i, '').trim().toLowerCase();
-    const raion = (w.SettlementRegionsDescription || '').replace(/\s+(р-н|район)$/i, '').trim().toLowerCase();
+  const city = (w.SettlementDescription || cd.replace(/\s*\(.*\)/, '')).trim().toLowerCase();
+  const obl = (w.SettlementAreaDescription || '').replace(/\s+область$/i, '').trim().toLowerCase();
+  const raion = (w.SettlementRegionsDescription || '').replace(/\s+(р-н|район)$/i, '').trim().toLowerCase();
 
-    if (city && obl) {
-      if (raion) {
-        const keyFull = `${city}|${obl}|${raion}`;
-        if (!crmMap[keyFull]) {
-          crmMap[keyFull] = cd;
-        }
+  if (city && obl) {
+    if (cd.includes('(') && raion) {
+      const keyFull = `${city}|${obl}|${raion}`;
+      if (!crmMap[keyFull]) {
+        crmMap[keyFull] = cd;
       }
+    }
 
-      const coKey = `${city}|${obl}`;
-      if (!oblastCityCount[coKey]) oblastCityCount[coKey] = new Set();
-      oblastCityCount[coKey].add(cd);
+    const coKey = `${city}|${obl}`;
+    if (!oblastCityCount[coKey]) oblastCityCount[coKey] = new Set();
+    if (cd) oblastCityCount[coKey].add(cd);
+
+    if (raion) {
+      if (!oblastCityRaions[coKey]) oblastCityRaions[coKey] = new Set();
+      oblastCityRaions[coKey].add(raion);
     }
   }
 });
 
-// Додаємо однозначні ярлики (де в межах області є лише один варіант міста з дужками)
+// Додаємо однозначні ярлики (де в межах області є лише один варіант міста з дужками і не більше одного району)
 let shortcutsAdded = 0;
 for (const [coKey, set] of Object.entries(oblastCityCount)) {
   if (set.size === 1) {
-    if (!crmMap[coKey]) {
-      crmMap[coKey] = Array.from(set)[0];
+    const onlyVal = Array.from(set)[0];
+    const raionCount = oblastCityRaions[coKey] ? oblastCityRaions[coKey].size : 0;
+    if (onlyVal.includes('(') && raionCount <= 1 && !crmMap[coKey]) {
+      crmMap[coKey] = onlyVal;
       shortcutsAdded++;
     }
   }

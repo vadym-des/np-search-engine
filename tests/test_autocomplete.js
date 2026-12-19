@@ -4327,6 +4327,76 @@ async function runTests() {
     console.error('  ✗ Провал Тесту 70:', err.message, '\n');
   }
 
+  // ТЕСТ 71: Однорайонні тезки з різним типом ("смт Клесів" vs "село Клесів") не показують однаковий змішаний список при кліку в автокомпліті
+  totalTests++;
+  console.log('▶ ТЕСТ 71: Однорайонні тезки ("Клесів" смт vs село) мають різні textToFill та відфільтровані результати після кліку');
+  try {
+    const eng = window.SmartSearchEngine;
+    const pool = (window.BRANCHES_DATA && window.BRANCHES_DATA.novaposhta) ? window.BRANCHES_DATA.novaposhta : [];
+
+    const klesivSugg = eng.getAutocompleteSuggestions('Клесів', 'novaposhta', null, pool);
+    const smtSugg = klesivSugg.find(s => s.badge === 'смт' && s.oblast === 'Рівненська');
+    const seloSugg = klesivSugg.find(s => s.badge === 'село' && s.oblast === 'Рівненська');
+    if (!smtSugg || !seloSugg) {
+      throw new Error(`Очікувались варіанти смт та село для "Клесів", отримано: ${klesivSugg.length}`);
+    }
+    if (!smtSugg.disambiguateType || !seloSugg.disambiguateType) {
+      throw new Error('Очікувався прапорець disambiguateType=true для однорайонної пари смт/село Клесів');
+    }
+    if (smtSugg.textToFill === seloSugg.textToFill || !smtSugg.textToFill.includes('(смт)') || !seloSugg.textToFill.includes('(село)')) {
+      throw new Error(`Очікувались різні textToFill з (смт) і (село), отримано: "${smtSugg.textToFill}" та "${seloSugg.textToFill}"`);
+    }
+
+    searchInput.value = '';
+    searchInput.dispatchEvent({ type: 'input' });
+    await sleep(30);
+    searchInput.value = 'Клесів';
+    searchInput.dispatchEvent({ type: 'input' });
+    await sleep(240);
+
+    let items = dropdown.querySelectorAll('.autocomplete-item-city');
+    const smtEl = items.find(el => (el.textContent || el.innerHTML).includes('смт'));
+    if (!smtEl) throw new Error('У дропдауні не знайдено рядок "смт" для Клесів');
+    smtEl.dispatchEvent({ type: 'click' });
+    await sleep(80);
+
+    const appState = window._appStateForTesting;
+    const smtResults = appState && Array.isArray(appState.currentResults) ? [...appState.currentResults] : [];
+    if (!searchInput.value.includes('(смт)')) {
+      throw new Error(`Після кліку на смт інпут має містити (смт), отримано: "${searchInput.value}"`);
+    }
+    if (smtResults.length !== 5 || !smtResults.every(b => b.settlementType === 'селище міського типу')) {
+      throw new Error(`Для смт Клесів очікувалося рівно 5 точок (селище міського типу), отримано: ${smtResults.length}`);
+    }
+
+    // Повторно набираємо "Клесів" і клікаємо другий рядок ("село")
+    searchInput.value = '';
+    searchInput.dispatchEvent({ type: 'input' });
+    await sleep(30);
+    searchInput.value = 'Клесів';
+    searchInput.dispatchEvent({ type: 'input' });
+    await sleep(240);
+
+    items = dropdown.querySelectorAll('.autocomplete-item-city');
+    const seloEl = items.find(el => (el.textContent || el.innerHTML).includes('село'));
+    if (!seloEl) throw new Error('У дропдауні не знайдено рядок "село" для Клесів');
+    seloEl.dispatchEvent({ type: 'click' });
+    await sleep(80);
+
+    const seloResults = appState && Array.isArray(appState.currentResults) ? [...appState.currentResults] : [];
+    if (!searchInput.value.includes('(село)')) {
+      throw new Error(`Після кліку на село інпут має містити (село), отримано: "${searchInput.value}"`);
+    }
+    if (seloResults.length !== 2 || !seloResults.every(b => b.settlementType === 'село')) {
+      throw new Error(`Для села Клесів очікувалося рівно 2 точки (село), отримано: ${seloResults.length}`);
+    }
+
+    console.log('  ✓ Успіх: "смт Клесів" повертає рівно 5 точок смт, а "село Клесів" — рівно 2 точки села без дублювання результатів!\n');
+    passedTests++;
+  } catch (err) {
+    console.error('  ✗ Провал Тесту 71:', err.message, '\n');
+  }
+
   console.log('===============================================================');
   console.log(`📊 РЕЗУЛЬТАТ: ${passedTests} / ${totalTests} ТЕСТІВ ПРОЙДЕНО УСПІШНО!`);
   console.timeEnd('⏱️ Час виконання тестів');
